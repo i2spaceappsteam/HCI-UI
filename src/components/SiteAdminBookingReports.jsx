@@ -113,17 +113,21 @@ const SiteAdminBookingReports = () => {
             key: 'pnr',
             render: (text) => text || 'N/A'
         },
+        // {
+        //     title: 'Company Name',
+        //     dataIndex: 'companyName',
+        //     key: 'companyName',
+        //     render: (text) => text || 'N/A'
+        // },
+        // {
+        //     title: 'Supplier',
+        //     dataIndex: 'supplier',
+        //     key: 'supplier',
+        //     render: (text) => text || 'N/A'
+        // },
         {
-            title: 'Company Name',
-            dataIndex: 'companyName',
-            key: 'companyName',
-            render: (text) => text || 'N/A'
-        },
-        {
-            title: 'Supplier',
-            dataIndex: 'supplier',
-            key: 'supplier',
-            render: (text) => text || 'N/A'
+            title: "HotelName",
+            dataIndex: "hotelName",
         },
         {
             title: 'Amount',

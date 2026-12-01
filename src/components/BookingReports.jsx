@@ -147,9 +147,13 @@ const BookingReports = () => {
         },
         {
             title: 'Supplier',
-            dataIndex: 'supplier',
+            dataIndex: 'supplierName',
             key: 'supplier',
             render: (text) => text || 'N/A'
+        },
+        {
+            title: "HotelName",
+            dataIndex: "hotelName",
         },
         {
             title: 'Amount',

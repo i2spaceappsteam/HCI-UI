@@ -31,6 +31,7 @@ import Currency from './Currency';
 import Hotels from '../pages/Hotels/Hotels';
 import HotelTicketScreen from '../common/AllTickets/Hotel/HotelTicketScreen';
 import AgentMarkup from "../components/AgentMarkup";
+import ApiGuide from './ApiGuide';
 
 const UserNavigation = () => {
   return (
@@ -68,6 +69,8 @@ const UserNavigation = () => {
         <Route path="hotels/checkout" element={<HotelCheckout />} />
         <Route path="hotels/preview" element={<HotelReview />} />
         <Route path="admin/hotel/ticket" element={<HotelTicketScreen />} />
+        <Route path="admin/apireference" element={<ApiGuide />} />
+        <Route path="admin/apiguide" element={<ApiGuide />} />
       </Route>
 
       {/* Catch all - show NotFound instead of redirecting */}

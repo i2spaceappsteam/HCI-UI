@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { Layout, Typography, Button, theme, Menu, Dropdown } from 'antd';
-import { LogoutOutlined, DashboardOutlined, UserOutlined, SettingOutlined, MailOutlined, ProfileOutlined, SearchOutlined, LockOutlined } from '@ant-design/icons';
+import { LogoutOutlined, DashboardOutlined, UserOutlined, SettingOutlined, MailOutlined, ProfileOutlined, SearchOutlined, LockOutlined, ApiOutlined } from '@ant-design/icons';
 import { useNavigate, Outlet, Link, useLocation } from "react-router";
 
 import Footer from './Footer';
@@ -188,7 +188,8 @@ const MainLayout = ({ children }) => {
                                             { key: '2', icon: <LockOutlined />, label: 'Change Password', onClick: () => setChangePasswordOpen(true) },
                                             { key: '3', icon: <DashboardOutlined />, label: 'Dashboard', onClick: () => navigate('/') },
                                             { key: '4', icon: <SearchOutlined />, label: 'Hotel Booking', onClick: () => navigate('/admin/hotelsearch') },
-                                            { key: '5', icon: <LogoutOutlined />, label: 'Log out', onClick: handleLogout },
+                                            { key: '5', icon: <ApiOutlined />, label: 'API Guide', onClick: () => navigate('/admin/apireference') },
+                                            { key: '6', icon: <LogoutOutlined />, label: 'Log out', onClick: handleLogout },
                                         ]
                                     }}
                                     trigger={['click']}
