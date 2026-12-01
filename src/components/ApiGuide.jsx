@@ -71,9 +71,11 @@ const ApiGuide = () => {
       ? import.meta.env.VITE_HOTEL_API_BASE_URL.replace(/\/api\/?$/, "/swagger")
       : "https://hotelapi.etravos.in/swagger");
 
-  const adminSwagger = import.meta.env.VITE_API_BASE_URL
-    ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/?$/, "/swagger")
-    : "https://hotelsadmin.etravos.in/swagger";
+  const adminSwagger =
+    import.meta.env.VITE_ADMIN_SWAGGER_URL ||
+    (import.meta.env.VITE_API_BASE_URL
+      ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/?$/, "/swagger")
+      : "https://hotelsadmin.etravos.in/swagger");
 
   // For Admin: allow toggling between Admin & Hotel Swagger
   const apiOptions = useMemo(
