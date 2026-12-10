@@ -334,6 +334,30 @@ const HotelDet = () => {
                 } catch { }
             }
 
+            let checkInParam =
+                hotelDetSearchParams?.checkInDate ||
+                hotelDetSearchParams?.checkIn ||
+                hotelDetailsRespObj?.request?.checkInDate ||
+                hotelDetailsRespObj?.checkInDate ||
+                "";
+            let checkOutParam =
+                hotelDetSearchParams?.checkOutDate ||
+                hotelDetSearchParams?.checkOut ||
+                hotelDetailsRespObj?.request?.checkOutDate ||
+                hotelDetailsRespObj?.checkOutDate ||
+                "";
+
+            if (!checkInParam || !checkOutParam) {
+                try {
+                    const savedSearch = localStorage.getItem("HotelSearchBar");
+                    if (savedSearch) {
+                        const parsedSaved = JSON.parse(savedSearch);
+                        if (!checkInParam) checkInParam = parsedSaved?.checkInDate || parsedSaved?.checkIn || "";
+                        if (!checkOutParam) checkOutParam = parsedSaved?.checkOutDate || parsedSaved?.checkOut || "";
+                    }
+                } catch { }
+            }
+
             // Persist hotel and room images and info in Redux store
             const selectedHotelInfoToStore = {
                 ...hotelDetailsRespObj,
@@ -346,6 +370,8 @@ const HotelDet = () => {
                 selectedRooms: roomsList,
                 roomImages: roomsList[0]?.roomImages || hotelDetailsRespObj?.images || [],
                 roomGuests: roomGuestsParam,
+                checkInDate: checkInParam,
+                checkOutDate: checkOutParam,
             };
 
             dispatch(setSelectedHotelInfo(selectedHotelInfoToStore));
@@ -356,8 +382,8 @@ const HotelDet = () => {
                 roomsId: roomsIdVal,
                 supplierParamter: supplierParamterVal,
                 ratePlans: JSON.stringify(ratePlans),
-                checkInDate: hotelDetSearchParams?.checkInDate || hotelDetSearchParams?.checkIn || "",
-                checkOutDate: hotelDetSearchParams?.checkOutDate || hotelDetSearchParams?.checkOut || "",
+                checkInDate: checkInParam,
+                checkOutDate: checkOutParam,
                 roomGuests: roomGuestsParam,
                 nationality: hotelDetSearchParams?.nationality || "IN",
                 currency: "INR",

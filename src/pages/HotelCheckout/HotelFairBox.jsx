@@ -15,6 +15,7 @@ import {
   InputNumber
 } from "antd";
 import "./HotelFairBox.scss";
+import moment from "moment";
 import GlobalStatesContext from "../../Providers/GlobalStatesContext";
 import { useSelector } from "react-redux";
 import { selectIsAgent, selectUser } from "../../store/slices/authSlice";
@@ -65,14 +66,14 @@ export const getHotelGrandTotal = (hotelDetailsObj, hotelSearchData, ConvFee, pr
 
   };
 
-  if (Object.keys(hotelSearchData).length > 0) {
-    let checkin = new Date(hotelSearchData.checkInDate);
-    let checkout = new Date(hotelSearchData.checkOutDate);
-    let diffTime = checkout - checkin;
-    let diffDays = Math.ceil(diffTime / (1000 * 24 * 60 * 60));
-
-    noOfNights = Number(diffDays);
-  } else return;
+  if (Object.keys(hotelSearchData).length > 0 && hotelSearchData.checkInDate && hotelSearchData.checkOutDate) {
+    const checkin = moment(hotelSearchData.checkInDate, ["YYYY-MM-DD", "YYYY-MM-DDTHH:mm:ss", "DD-MM-YYYY", "DD/MM/YYYY", moment.ISO_8601]);
+    const checkout = moment(hotelSearchData.checkOutDate, ["YYYY-MM-DD", "YYYY-MM-DDTHH:mm:ss", "DD-MM-YYYY", "DD/MM/YYYY", moment.ISO_8601]);
+    if (checkin.isValid() && checkout.isValid()) {
+      const diffDays = checkout.clone().startOf("day").diff(checkin.clone().startOf("day"), "days");
+      noOfNights = Math.max(1, Number(diffDays));
+    }
+  } else if (Object.keys(hotelSearchData).length === 0) return;
 
   if (hotelDetailsObj?.combineRoom?.length > 0) {
     noOfRooms = hotelDetailsObj?.combineRoom[0]?.combineRooms.length;

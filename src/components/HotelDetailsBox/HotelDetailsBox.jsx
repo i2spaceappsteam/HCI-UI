@@ -60,11 +60,52 @@ const HotelDetailsBox = ({ Ids, hotelDetailsObj, hotelSearchData = {} }) => {
   const defaultImg = ImBaseUrl ? `${ImBaseUrl}images/htImgs/no_img.png` : "/images/hotels/no_photo.png";
   const activeImg = selectedImage || (allImages.length > 0 ? allImages[0] : defaultImg);
 
+  const parseStayDate = (d) => {
+    if (!d || typeof d !== "string") return null;
+    const clean = d.trim();
+    if (!clean || clean.startsWith("0001") || clean.startsWith("1900")) return null;
+    const formats = [
+      "YYYY-MM-DD",
+      "YYYY-MM-DDTHH:mm:ss.SSSZ",
+      "YYYY-MM-DDTHH:mm:ss",
+      "YYYY-MM-DD HH:mm:ss",
+      "DD-MM-YYYY HH:mm:ss",
+      "DD-MM-YYYY",
+      "DD/MM/YYYY HH:mm:ss",
+      "DD/MM/YYYY",
+      "DD-MMM-YYYY",
+      "DD MMM YYYY",
+      "DD MMM, YYYY",
+    ];
+    const m = moment(clean, formats, true);
+    if (m.isValid()) return m;
+    const fallback = moment(clean);
+    return fallback.isValid() && fallback.year() > 1900 ? fallback : null;
+  };
+
+  const checkInMoment = useMemo(
+    () =>
+      parseStayDate(hotelSearchData?.checkInDate) ||
+      parseStayDate(hotelSearchData?.checkIn) ||
+      parseStayDate(selectedHotelInfo?.checkInDate) ||
+      parseStayDate(hotelDetailsObj?.checkInDate) ||
+      parseStayDate(hotelDetailsObj?.checkIn),
+    [hotelSearchData, selectedHotelInfo, hotelDetailsObj]
+  );
+
+  const checkOutMoment = useMemo(
+    () =>
+      parseStayDate(hotelSearchData?.checkOutDate) ||
+      parseStayDate(hotelSearchData?.checkOut) ||
+      parseStayDate(selectedHotelInfo?.checkOutDate) ||
+      parseStayDate(hotelDetailsObj?.checkOutDate) ||
+      parseStayDate(hotelDetailsObj?.checkOut),
+    [hotelSearchData, selectedHotelInfo, hotelDetailsObj]
+  );
+
   const noOfNights = () => {
-    if (hotelSearchData?.checkInDate && hotelSearchData?.checkOutDate) {
-      const checkin = moment(hotelSearchData.checkInDate);
-      const checkout = moment(hotelSearchData.checkOutDate);
-      const diff = checkout.diff(checkin, "days");
+    if (checkInMoment && checkOutMoment) {
+      const diff = checkOutMoment.clone().startOf("day").diff(checkInMoment.clone().startOf("day"), "days");
       return Math.max(1, diff);
     }
     return 1;
@@ -540,8 +581,8 @@ const HotelDetailsBox = ({ Ids, hotelDetailsObj, hotelSearchData = {} }) => {
           <div className="timeline-date-card checkin">
             <span className="date-type-lbl">CHECK-IN</span>
             <div className="date-main-val">
-              <span className="day-name">{moment(hotelSearchData.checkInDate).format("ddd")},</span>
-              <span className="date-num">{moment(hotelSearchData.checkInDate).format("DD MMM YYYY")}</span>
+              <span className="day-name">{checkInMoment ? `${checkInMoment.format("ddd")},` : ""}</span>
+              <span className="date-num">{checkInMoment ? checkInMoment.format("DD MMM YYYY") : "--"}</span>
             </div>
             <span className="check-time-lbl">From 2:00 PM</span>
           </div>
@@ -558,8 +599,8 @@ const HotelDetailsBox = ({ Ids, hotelDetailsObj, hotelSearchData = {} }) => {
           <div className="timeline-date-card checkout">
             <span className="date-type-lbl">CHECK-OUT</span>
             <div className="date-main-val">
-              <span className="day-name">{moment(hotelSearchData.checkOutDate).format("ddd")},</span>
-              <span className="date-num">{moment(hotelSearchData.checkOutDate).format("DD MMM YYYY")}</span>
+              <span className="day-name">{checkOutMoment ? `${checkOutMoment.format("ddd")},` : ""}</span>
+              <span className="date-num">{checkOutMoment ? checkOutMoment.format("DD MMM YYYY") : "--"}</span>
             </div>
             <span className="check-time-lbl">Until 11:00 AM</span>
           </div>

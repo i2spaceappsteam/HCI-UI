@@ -392,8 +392,56 @@ const HotelCheckout = ({ location }) => {
           });
 
           // Build searchDataObj (dates, rooms, guests)
-          const checkInDate = hotels.checkIn || hotelParams.checkInDate || hotelParams.checkIn || "";
-          const checkOutDate = hotels.checkOut || hotelParams.checkOutDate || hotelParams.checkOut || "";
+          const parseCheckoutDate = (val) => {
+            if (!val || typeof val !== "string") return "";
+            const clean = val.trim();
+            if (!clean || clean.startsWith("0001") || clean.startsWith("1900")) return "";
+            const formats = [
+              "YYYY-MM-DD",
+              "YYYY-MM-DDTHH:mm:ss.SSSZ",
+              "YYYY-MM-DDTHH:mm:ss",
+              "YYYY-MM-DD HH:mm:ss",
+              "DD-MM-YYYY HH:mm:ss",
+              "DD-MM-YYYY",
+              "DD/MM/YYYY HH:mm:ss",
+              "DD/MM/YYYY",
+              "DD-MMM-YYYY",
+              "DD MMM YYYY",
+              "DD MMM, YYYY",
+            ];
+            const m = moment(clean, formats, true);
+            if (m.isValid()) return m.format("YYYY-MM-DD");
+            const fallback = moment(clean);
+            return fallback.isValid() && fallback.year() > 1900 ? fallback.format("YYYY-MM-DD") : "";
+          };
+
+          let savedSearchDates = {};
+          try {
+            const savedSearch = localStorage.getItem("HotelSearchBar");
+            if (savedSearch) savedSearchDates = JSON.parse(savedSearch) || {};
+          } catch (e) { }
+
+          const checkInDate =
+            parseCheckoutDate(hotelParams.checkInDate) ||
+            parseCheckoutDate(hotelParams.checkIn) ||
+            parseCheckoutDate(selectedHotelInfo?.checkInDate) ||
+            parseCheckoutDate(selectedHotelInfo?.checkIn) ||
+            parseCheckoutDate(hotels.checkInDate) ||
+            parseCheckoutDate(hotels.checkIn) ||
+            parseCheckoutDate(savedSearchDates?.checkInDate) ||
+            parseCheckoutDate(savedSearchDates?.checkIn) ||
+            "";
+
+          const checkOutDate =
+            parseCheckoutDate(hotelParams.checkOutDate) ||
+            parseCheckoutDate(hotelParams.checkOut) ||
+            parseCheckoutDate(selectedHotelInfo?.checkOutDate) ||
+            parseCheckoutDate(selectedHotelInfo?.checkOut) ||
+            parseCheckoutDate(hotels.checkOutDate) ||
+            parseCheckoutDate(hotels.checkOut) ||
+            parseCheckoutDate(savedSearchDates?.checkOutDate) ||
+            parseCheckoutDate(savedSearchDates?.checkOut) ||
+            "";
 
           let roomGuests = [];
           if (hotelParams.roomGuests) {
