@@ -185,11 +185,11 @@ const HotelPreview = () => {
     }
     const supplierParamVal =
       hotelCheckOutData?.hotelSearchData?.supplierParameter ||
-      hotelCheckOutData?.hotelSearchData?.supplierParamter ||
+      hotelCheckOutData?.hotelSearchData?.supplierParameter ||
       hotelCheckOutData?.hotelPriceData?.supplierParameter ||
-      hotelCheckOutData?.hotelPriceData?.supplierParamter ||
+      hotelCheckOutData?.hotelPriceData?.supplierParameter ||
       hotelCheckOutData?.supplierParameter ||
-      hotelCheckOutData?.supplierParamter ||
+      hotelCheckOutData?.supplierParameter ||
       "";
 
     let data = {
@@ -197,7 +197,7 @@ const HotelPreview = () => {
       checkInDate: hotelCheckOutData?.hotelSearchData?.checkInDate || "",
       checkOutDate: hotelCheckOutData?.hotelSearchData?.checkOutDate || "",
       // supplierParameter: supplierParamVal,
-      supplierParamter: supplierParamVal,
+      supplierParameter: supplierParamVal,
       consolidationWaitTime: 0,
       repriceId: hotelCheckOutData?.hotelPriceData?.repriceId || "",
       currency: user?.Currency || "INR",
@@ -250,293 +250,293 @@ const HotelPreview = () => {
 
     Apiclient1.post(endpoint, data)
       .then((res) => {
-    setPgIsLoading({
-      direct: false,
-      hold: false,
-    });
-    setLoadingSpin(false);
-    setLoadSpin(false)
+        setPgIsLoading({
+          direct: false,
+          hold: false,
+        });
+        setLoadingSpin(false);
+        setLoadSpin(false)
 
-    const dataObj = res?.data || res;
-    const hasErrors = dataObj?.errors?.length > 0 && dataObj.errors.some(e => e.errorCode || e.message);
-    const refNum =
-      dataObj?.referenceNumber ||
-      dataObj?.RefNumber ||
-      dataObj?.refNumber ||
-      dataObj?.referenceNo ||
-      dataObj?.BookingRefNo ||
-      "";
+        const dataObj = res?.data || res;
+        const hasErrors = dataObj?.errors?.length > 0 && dataObj.errors.some(e => e.errorCode || e.message);
+        const refNum =
+          dataObj?.referenceNumber ||
+          dataObj?.RefNumber ||
+          dataObj?.refNumber ||
+          dataObj?.referenceNo ||
+          dataObj?.BookingRefNo ||
+          "";
 
-    const isSuccess =
-      !hasErrors &&
-      (res?.status === 200 ||
-        dataObj?.bookingStatus === "confirmed" ||
-        dataObj?.bookingStatus === "Confirmed" ||
-        dataObj?.bookingStatus === 2 ||
-        !!refNum);
+        const isSuccess =
+          !hasErrors &&
+          (res?.status === 200 ||
+            dataObj?.bookingStatus === "confirmed" ||
+            dataObj?.bookingStatus === "Confirmed" ||
+            dataObj?.bookingStatus === 2 ||
+            !!refNum);
 
-    if (isSuccess) {
-      if (dataObj?.pgType === 1) {
-        CashFreeNewVersionCheckoutData(dataObj);
-      } else if (dataObj?.pgType === 3) {
-        window.location.href = dataObj?.payment_link?.url;
-      } else if (refNum) {
-        history(`/admin/hotel/ticket?ref=${refNum}`);
-      } else {
-        history(`/admin/hotel/ticket`);
-      }
-    } else {
-      if (res?.message) message.error(res.message, 3);
-      else if (dataObj?.errors?.[0]?.errorMessage) message.error(dataObj.errors[0].errorMessage, 3);
-      else if (dataObj?.errors?.[0]?.errorDetail) message.error(dataObj.errors[0].errorDetail, 3);
-      else message.error("Booking Failed", 3);
-    }
-  })
-  .catch((err) => {
-    setPgIsLoading({
-      direct: false,
-      hold: false,
-    });
-    setLoadingSpin(false);
-    setLoadSpin(false)
-  });
+        if (isSuccess) {
+          if (dataObj?.pgType === 1) {
+            CashFreeNewVersionCheckoutData(dataObj);
+          } else if (dataObj?.pgType === 3) {
+            window.location.href = dataObj?.payment_link?.url;
+          } else if (refNum) {
+            history(`/admin/hotel/ticket?ref=${refNum}`);
+          } else {
+            history(`/admin/hotel/ticket`);
+          }
+        } else {
+          if (res?.message) message.error(res.message, 3);
+          else if (dataObj?.errors?.[0]?.errorMessage) message.error(dataObj.errors[0].errorMessage, 3);
+          else if (dataObj?.errors?.[0]?.errorDetail) message.error(dataObj.errors[0].errorDetail, 3);
+          else message.error("Booking Failed", 3);
+        }
+      })
+      .catch((err) => {
+        setPgIsLoading({
+          direct: false,
+          hold: false,
+        });
+        setLoadingSpin(false);
+        setLoadSpin(false)
+      });
   };
 
-const ccavanueCheckoutData = (resp) => {
-  // console.log("comecc");
-  setPgData(resp)
-  setOpenCCavanueCheckout(true)
-}
-
-const CashFreeNewVersionCheckoutData = (resp) => {
-  setPgData(resp)
-  setOpenCashfreeNewVersionCheckout(true)
-}
-const handleVerifyOtp = (otpValue) => {
-  ApiClient.post("admin/verifyserviceOtp", {
-    Mobile: hotelCheckOutData?.addressInfo?.phoneNo,
-    DialingCode: hotelCheckOutData?.addressInfo?.areaCode,
-    Otp: Number(otpValue),
-  })
-    .then((res) => {
-      if (res?.status === 200) {
-        setVerifyModalVisible(false);
-        navigateToTicket({ pgType: pgDetails.pgType });
-      } else {
-        if (res?.message) message.error(res.message, 3);
-        else message.error("Booking Failed", 3);
-      }
-    })
-    .catch();
-};
-
-const handleSendOTP = () => {
-  ApiClient.post("admin/sendserviceOtp", {
-    Mobile: hotelCheckOutData?.addressInfo?.phoneNo,
-    DialingCode: hotelCheckOutData?.addressInfo?.areaCode,
-  })
-    .then((res) => {
-      if (res?.status === 200) {
-        setVerifyModalVisible(true);
-      } else {
-        if (res?.message) message.error(res.message, 3);
-        else message.error("Booking Failed", 3);
-      }
-    })
-    .catch();
-};
-
-const ValidateBookingLimit = () => {
-  let { totalAmount } = getHotelGrandTotal(
-    hotelCheckOutData.hotelPriceData,
-    hotelCheckOutData.hotelSearchData,
-    ConvFee,
-    promoData,
-    selectedInsuranceData,
-    redeemAmount
-  );
-  ApiClient.post("admin/validatebookinglimit", {
-    serviceType: 2,
-    roleType: user?.Role?.RoleId ?? 4,
-    bookingAmount: totalAmount ? totalAmount : 0,
-  })
-    .then((res) => {
-      if (res?.status === 200 && res?.isValid) {
-        handleSendOTP();
-      } else {
-        if (res?.message) message.error(res.message, 3);
-        else message.error("Booking Failed", 3);
-      }
-    })
-    .catch();
-};
-
-const blockApiReq = (pgType) => {
-  dispatchPgDetails({ type: PGTYPE, payload: pgType });
-  if (pgType) {
-
-    navigateToTicket({ pgType: pgType });
-
+  const ccavanueCheckoutData = (resp) => {
+    // console.log("comecc");
+    setPgData(resp)
+    setOpenCCavanueCheckout(true)
   }
-};
 
-const processPayGateway = (blockType) => {
-  setPgIsLoading({
-    direct: blockType === 1 ? true : false,
-    hold: blockType === 2 ? true : false,
-  });
-  navigateToTicket({ blockType: blockType, pgType: 1 });
-};
+  const CashFreeNewVersionCheckoutData = (resp) => {
+    setPgData(resp)
+    setOpenCashfreeNewVersionCheckout(true)
+  }
+  const handleVerifyOtp = (otpValue) => {
+    ApiClient.post("admin/verifyserviceOtp", {
+      Mobile: hotelCheckOutData?.addressInfo?.phoneNo,
+      DialingCode: hotelCheckOutData?.addressInfo?.areaCode,
+      Otp: Number(otpValue),
+    })
+      .then((res) => {
+        if (res?.status === 200) {
+          setVerifyModalVisible(false);
+          navigateToTicket({ pgType: pgDetails.pgType });
+        } else {
+          if (res?.message) message.error(res.message, 3);
+          else message.error("Booking Failed", 3);
+        }
+      })
+      .catch();
+  };
 
-const timeout = () => {
-  return (
+  const handleSendOTP = () => {
+    ApiClient.post("admin/sendserviceOtp", {
+      Mobile: hotelCheckOutData?.addressInfo?.phoneNo,
+      DialingCode: hotelCheckOutData?.addressInfo?.areaCode,
+    })
+      .then((res) => {
+        if (res?.status === 200) {
+          setVerifyModalVisible(true);
+        } else {
+          if (res?.message) message.error(res.message, 3);
+          else message.error("Booking Failed", 3);
+        }
+      })
+      .catch();
+  };
 
-    <div>
+  const ValidateBookingLimit = () => {
+    let { totalAmount } = getHotelGrandTotal(
+      hotelCheckOutData.hotelPriceData,
+      hotelCheckOutData.hotelSearchData,
+      ConvFee,
+      promoData,
+      selectedInsuranceData,
+      redeemAmount
+    );
+    ApiClient.post("admin/validatebookinglimit", {
+      serviceType: 2,
+      roleType: user?.Role?.RoleId ?? 4,
+      bookingAmount: totalAmount ? totalAmount : 0,
+    })
+      .then((res) => {
+        if (res?.status === 200 && res?.isValid) {
+          handleSendOTP();
+        } else {
+          if (res?.message) message.error(res.message, 3);
+          else message.error("Booking Failed", 3);
+        }
+      })
+      .catch();
+  };
 
-      <div className="timeout-popup-main">
-        <div className="timeout-popup-main1">
-          {/* <img className="timeout-img" src={timeoutimg} alt="time" /> */}
-        </div>
-        <div className="timeout-popup-main2">
-          <h4 style={{ color: "red", }}><strong>SESSION TIMEOUT</strong></h4>
-          <p className="popup-session-timeout-p-tag">Your Session is Expired</p>
-          <p className="popup-session-timeout-p-tag">Click on "OK" to continue with New Search</p>
-        </div>
-      </div>
+  const blockApiReq = (pgType) => {
+    dispatchPgDetails({ type: PGTYPE, payload: pgType });
+    if (pgType) {
 
-    </div>
-  );
-}
-const handelCountdown = () => {
+      navigateToTicket({ pgType: pgType });
 
-  //const query = queryString.stringify(searchhotelobj);
-  let query = queryString.stringify(JSON.parse(localStorage.getItem('HotelSearchBar')));
+    }
+  };
 
-  Modal.warning({
-    icon: <></>,
-    //title: "",
-    content: timeout(),
-    onOk() {
-      history("/hotels/listing?" + query);
+  const processPayGateway = (blockType) => {
+    setPgIsLoading({
+      direct: blockType === 1 ? true : false,
+      hold: blockType === 2 ? true : false,
+    });
+    navigateToTicket({ blockType: blockType, pgType: 1 });
+  };
 
-    },
-  });
-};
+  const timeout = () => {
+    return (
 
-return (
-  <>
+      <div>
 
-    <div className="hotel-preview-container">
-      <div className="checkout-heading">
-        <div
-
-          fluid
-          className="checkout-heading-container"
-        >
-          <div className="goback">
-            <Link
-              onClick={() => {
-                history(-1);
-              }}
-            >
-              <ArrowLeftOutlined />
-              <span>Go back and select another Room</span>
-            </Link>
+        <div className="timeout-popup-main">
+          <div className="timeout-popup-main1">
+            {/* <img className="timeout-img" src={timeoutimg} alt="time" /> */}
           </div>
-          <h3>Fill out the form below and book your stay now!</h3>
+          <div className="timeout-popup-main2">
+            <h4 style={{ color: "red", }}><strong>SESSION TIMEOUT</strong></h4>
+            <p className="popup-session-timeout-p-tag">Your Session is Expired</p>
+            <p className="popup-session-timeout-p-tag">Click on "OK" to continue with New Search</p>
+          </div>
         </div>
+
       </div>
-      <div className="form-body ">
-        <div className="form-body-container">
+    );
+  }
+  const handelCountdown = () => {
 
-          {Object.keys(hotelCheckOutData).length > 0 ? (
-            <Row gutter={[16, 16]}>
-              <Col md={16} sm={24} xs={24}>
+    //const query = queryString.stringify(searchhotelobj);
+    let query = queryString.stringify(JSON.parse(localStorage.getItem('HotelSearchBar')));
 
-                <Card bordered={false} className="hotel-card-wrapper">
-                  <HotelDetailsBox
-                    hotelDetailsObj={hotelCheckOutData.hotelPriceData}
-                    hotelSearchData={hotelCheckOutData.hotelSearchData}
-                    Ids={"hotel-review"}
-                  />
-                </Card>
-                <div className="contact-header">
-                  <div className="contact-title">
-                    <p className="booking-summary-div" style={{ marginTop: 10 }}>Guests Details</p>
-                  </div>
-                </div>
+    Modal.warning({
+      icon: <></>,
+      //title: "",
+      content: timeout(),
+      onOk() {
+        history("/hotels/listing?" + query);
 
-                <Card bordered={false} className="hotel-card-wrapper" style={{ padding: 10 }}>
-                  <HotelPassengers passengersInfo={hotelCheckOutData.guests} />
-                </Card>
+      },
+    });
+  };
 
-                <div className="contact-header">
-                  <div className="contact-title">
-                    <p className="booking-summary-div" style={{ marginTop: 10 }}>Contact Details</p>
-                  </div>
-                </div>
-                <Card bordered={false} className="hotel-card-wrapper" style={{ padding: 10 }}>
-                  <Row gutter={16}>
-                    <Col span={12}>
-                      <p style={{ margin: "5px 0" }}><strong>Email:</strong> {hotelCheckOutData?.addressInfo?.email}</p>
-                    </Col>
-                    <Col span={12}>
-                      <p style={{ margin: "5px 0" }}><strong>Phone No:</strong> {hotelCheckOutData?.addressInfo?.areaCode} {hotelCheckOutData?.addressInfo?.phoneNo}</p>
-                    </Col>
-                  </Row>
-                </Card>
-              </Col>
-              <Col md={8} sm={24} xs={24}>
+  return (
+    <>
 
-                <div className="hotel-price-wrapper">
-                  <div style={{ background: "#f9f9f9", marginBottom: 0 }}>
+      <div className="hotel-preview-container">
+        <div className="checkout-heading">
+          <div
 
-                  </div>
-                  <HotelFairBox
-                    hotelDetailsObj={hotelCheckOutData.hotelPriceData}
-                    hotelSearchData={hotelCheckOutData.hotelSearchData}
-                    isPromoVisible={false}
-                    agentTax={agentTax} // Pass agent tax
-                    isEditable={false}
-                  />
-                </div>
-                {(() => {
-                  const roomsList = hotelCheckOutData?.hotelPriceData?.hotels?.rooms || hotelCheckOutData?.hotelPriceData?.rooms || [];
-                  const isHoldAllowed = roomsList.some(r => r.ratePlans?.some(rp => rp.isHold)) || false;
-                  return (
-                    <HotelBookPayCard
-                      isHoldAllowed={isHoldAllowed}
-                  isLoading={false}
-                  pgIsLoading={pgIsLoading.direct}
-                  holdLoading={pgIsLoading.hold}
-                  purchaseType={
-                    hotelCheckOutData?.hotelPriceData?.purchaseType
-                  }
-                  bookpaycardinfo={"hotel-review"}
-
-                  agent={agent}
-                  blockApiReq={blockApiReq}
-                  processPayGateway={processPayGateway}
-                  loadingSpin={loadingSpin}
-                  loadSpin={loadSpin}
-                />
-                  );
-                })()}
-
-              </Col>
-            </Row>
-          ) : (
-            "No Hotel Selected "
-          )}
+            fluid
+            className="checkout-heading-container"
+          >
+            <div className="goback">
+              <Link
+                onClick={() => {
+                  history(-1);
+                }}
+              >
+                <ArrowLeftOutlined />
+                <span>Go back and select another Room</span>
+              </Link>
+            </div>
+            <h3>Fill out the form below and book your stay now!</h3>
+          </div>
         </div>
+        <div className="form-body ">
+          <div className="form-body-container">
+
+            {Object.keys(hotelCheckOutData).length > 0 ? (
+              <Row gutter={[16, 16]}>
+                <Col md={16} sm={24} xs={24}>
+
+                  <Card bordered={false} className="hotel-card-wrapper">
+                    <HotelDetailsBox
+                      hotelDetailsObj={hotelCheckOutData.hotelPriceData}
+                      hotelSearchData={hotelCheckOutData.hotelSearchData}
+                      Ids={"hotel-review"}
+                    />
+                  </Card>
+                  <div className="contact-header">
+                    <div className="contact-title">
+                      <p className="booking-summary-div" style={{ marginTop: 10 }}>Guests Details</p>
+                    </div>
+                  </div>
+
+                  <Card bordered={false} className="hotel-card-wrapper" style={{ padding: 10 }}>
+                    <HotelPassengers passengersInfo={hotelCheckOutData.guests} />
+                  </Card>
+
+                  <div className="contact-header">
+                    <div className="contact-title">
+                      <p className="booking-summary-div" style={{ marginTop: 10 }}>Contact Details</p>
+                    </div>
+                  </div>
+                  <Card bordered={false} className="hotel-card-wrapper" style={{ padding: 10 }}>
+                    <Row gutter={16}>
+                      <Col span={12}>
+                        <p style={{ margin: "5px 0" }}><strong>Email:</strong> {hotelCheckOutData?.addressInfo?.email}</p>
+                      </Col>
+                      <Col span={12}>
+                        <p style={{ margin: "5px 0" }}><strong>Phone No:</strong> {hotelCheckOutData?.addressInfo?.areaCode} {hotelCheckOutData?.addressInfo?.phoneNo}</p>
+                      </Col>
+                    </Row>
+                  </Card>
+                </Col>
+                <Col md={8} sm={24} xs={24}>
+
+                  <div className="hotel-price-wrapper">
+                    <div style={{ background: "#f9f9f9", marginBottom: 0 }}>
+
+                    </div>
+                    <HotelFairBox
+                      hotelDetailsObj={hotelCheckOutData.hotelPriceData}
+                      hotelSearchData={hotelCheckOutData.hotelSearchData}
+                      isPromoVisible={false}
+                      agentTax={agentTax} // Pass agent tax
+                      isEditable={false}
+                    />
+                  </div>
+                  {(() => {
+                    const roomsList = hotelCheckOutData?.hotelPriceData?.hotels?.rooms || hotelCheckOutData?.hotelPriceData?.rooms || [];
+                    const isHoldAllowed = roomsList.some(r => r.ratePlans?.some(rp => rp.isHold)) || false;
+                    return (
+                      <HotelBookPayCard
+                        isHoldAllowed={isHoldAllowed}
+                        isLoading={false}
+                        pgIsLoading={pgIsLoading.direct}
+                        holdLoading={pgIsLoading.hold}
+                        purchaseType={
+                          hotelCheckOutData?.hotelPriceData?.purchaseType
+                        }
+                        bookpaycardinfo={"hotel-review"}
+
+                        agent={agent}
+                        blockApiReq={blockApiReq}
+                        processPayGateway={processPayGateway}
+                        loadingSpin={loadingSpin}
+                        loadSpin={loadSpin}
+                      />
+                    );
+                  })()}
+
+                </Col>
+              </Row>
+            ) : (
+              "No Hotel Selected "
+            )}
+          </div>
+        </div>
+
+
+
+
       </div>
-
-
-
-
-    </div>
-  </>
-);
+    </>
+  );
 };
 
 export default HotelPreview;

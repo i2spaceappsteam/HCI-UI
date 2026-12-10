@@ -192,7 +192,7 @@ const HotelCheckout = ({ location }) => {
 
     const supplierParamVal =
       hotelParams.supplierParameter ||
-      hotelParams.supplierParamter ||
+      hotelParams.supplierparameter ||
       "";
 
     const requestBody = {
@@ -200,7 +200,7 @@ const HotelCheckout = ({ location }) => {
       hotelCode: hotelParams.hotelCode || "",
       roomsId: hotelParams.roomsId || hotelParams.roomsID || "",
       supplierParameter: supplierParamVal,
-      supplierParamter: supplierParamVal,
+      // supplierParamter: supplierParamVal,
       ratePlans: ratePlansObj.map((rp) => ({
         roomsId: rp.roomsId || rp.roomsID || "",
         ratePlanId: rp.ratePlanId || "",
@@ -321,13 +321,13 @@ const HotelCheckout = ({ location }) => {
           }
 
           const priceSupplierParam =
-            res?.hotels?.rooms?.[0]?.ratePlans?.[0]?.supplierParamter ||
+            res?.hotels?.rooms?.[0]?.ratePlans?.[0]?.supplierparameter ||
             res?.hotels?.rooms?.[0]?.ratePlans?.[0]?.supplierParameter ||
-            res?.hotels?.combineRoom?.[0]?.supplierParamter ||
             res?.hotels?.combineRoom?.[0]?.supplierParameter ||
-            res?.hotels?.supplierParamter ||
+            res?.hotels?.combineRoom?.[0]?.supplierParameter ||
+            // res?.hotels?.supplierParamter ||
             res?.hotels?.supplierParameter ||
-            res?.supplierParamter ||
+            res?.supplierparameter ||
             res?.supplierParameter ||
             supplierParamVal ||
             "";
@@ -388,7 +388,7 @@ const HotelCheckout = ({ location }) => {
             sessionInfo,
             isPriceChange,
             supplierParameter: priceSupplierParam,
-            supplierParamter: priceSupplierParam,
+            // supplierParamter: priceSupplierParam,
           });
 
           // Build searchDataObj (dates, rooms, guests)
@@ -493,7 +493,6 @@ const HotelCheckout = ({ location }) => {
             roomGuests,
             supplier: hotels.supplier || hotelParams.supplier || "none",
             supplierParameter: priceSupplierParam,
-            supplierParamter: priceSupplierParam,
           };
           setHotelSearchData(searchDataObj);
           setHotelCheckOutData({});

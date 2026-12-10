@@ -124,7 +124,7 @@ const NewHotelsList = ({
           : (searchHotelReq?.roomGuests || (typeof urlParams?.roomGuests === "object" ? JSON.stringify(urlParams.roomGuests) : urlParams?.roomGuests) || ""),
       nationality:
         searchHotelReq?.nationality || urlParams?.nationality || "IN",
-      supplierParamter: hotelObj?.supplierParamter || "",
+      supplierParameter: hotelObj?.supplierParameter || "",
     };
     const query = queryString.stringify(queryObj);
     return "/hotels/detail?" + query;

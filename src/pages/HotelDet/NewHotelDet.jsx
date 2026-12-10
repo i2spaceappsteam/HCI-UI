@@ -82,7 +82,7 @@ const HotelDet = () => {
             hotelCityCode: p.hotelCityCode || "",
             roomGuests: p.roomGuests || "",
             nationality: p.nationality || "IN",
-            supplierParamter: p.supplierParamter || "",
+            supplierParameter: p.supplierParameter || "",
             currency: "INR",
         };
         fetchHotelRooms(paramsObj);
@@ -193,7 +193,7 @@ const HotelDet = () => {
             hotelCityCode: params.hotelCityCode,
             roomGuests: parsedGuests,
             nationality: params.nationality || "IN",
-            supplierParamter: params.supplierParamter,
+            supplierParameter: params.supplierParameter,
             currency: "INR",
         };
 
@@ -221,7 +221,7 @@ const HotelDet = () => {
                                 cancellationPolicy: room.cancellationPolicy || [],
                                 inclusions: room.inclusions || [],
                                 amenities: room.amenities || [],
-                                supplierParamter: room.supplierParamter || roomsData.supplierParamter || "",
+                                supplierParameter: room.supplierParameter || roomsData.supplierParameter || "",
                             }];
                         }
                         return {
@@ -237,7 +237,7 @@ const HotelDet = () => {
                                     price: rp.price?.total ? rp.price : { total: rpPrice },
                                     prefPrice: rp.prefPrice?.total ? rp.prefPrice : { total: rpPrice },
                                     refundable: isRef,
-                                    supplierParamter: rp.supplierParamter || room.supplierParamter || roomsData.supplierParamter || "",
+                                    supplierParameter: rp.supplierParameter || room.supplierParameter || roomsData.supplierParameter || "",
                                     roomsId: roomsData.roomsId || rp.roomsId || "",
                                 };
                             }),
@@ -259,7 +259,7 @@ const HotelDet = () => {
                         }
                         if (roomsData.roomsId) updated.roomsId = roomsData.roomsId;
                         if (roomsData.traceId) updated.traceId = roomsData.traceId;
-                        if (roomsData.supplierParamter) updated.supplierParamter = roomsData.supplierParamter;
+                        if (roomsData.supplierParameter) updated.supplierParameter = roomsData.supplierParameter;
                         if (roomsData.reservationPolicy) updated.reservationPolicy = roomsData.reservationPolicy;
                         return updated;
                     });
@@ -302,10 +302,10 @@ const HotelDet = () => {
                 "";
 
             const traceIdVal = hotelDetSearchParams?.traceId || hotelDetailsRespObj?.traceId || "";
-            const supplierParamterVal =
-                roomsList[0]?.supplierParamter ||
-                hotelDetSearchParams?.supplierParamter ||
-                hotelDetailsRespObj?.supplierParamter ||
+            const supplierParameterVal =
+                roomsList[0]?.supplierParameter ||
+                hotelDetSearchParams?.supplierParameter ||
+                hotelDetailsRespObj?.supplierParameter ||
                 "";
 
             const hotelCodeVal =
@@ -380,7 +380,7 @@ const HotelDet = () => {
                 traceId: traceIdVal,
                 hotelCode: hotelCodeVal,
                 roomsId: roomsIdVal,
-                supplierParamter: supplierParamterVal,
+                supplierParameter: supplierParameterVal,
                 ratePlans: JSON.stringify(ratePlans),
                 checkInDate: checkInParam,
                 checkOutDate: checkOutParam,
@@ -1038,7 +1038,7 @@ const HotelDet = () => {
                                                                     refundable: ratePlan.refundable,
                                                                     cancellationPolicy: ratePlan.cancellationPolicy,
                                                                     lastCancellationDate: ratePlan.lastCancellationDate,
-                                                                    supplierParamter: ratePlan.supplierParamter,
+                                                                    supplierParameter: ratePlan.supplierParameter,
                                                                     mealPlan: ratePlan.ratePlanName || ratePlan.mealPlan || "",
                                                                     inclusions: ratePlan.inclusions || [],
                                                                 }])}
