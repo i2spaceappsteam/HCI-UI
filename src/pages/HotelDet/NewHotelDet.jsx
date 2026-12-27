@@ -12,6 +12,14 @@ import ImagesLightbox from "../../components/ImagesLightbox/ImagesLightbox";
 import Apiclient1 from "../../Helpers/Apiclient1";
 import ApiClient from "../../Helpers/ApiClient";
 import queryString from "query-string";
+import { normalizeRoomGuestsForSearch } from "../../Helpers/hotelSearchHelpers";
+import {
+    parseHotelRoomsResponse,
+    getDisplayListMinPrice,
+    buildCheckoutSelectionFromDisplayCard,
+    buildCheckoutSelectionFromDisplayCards,
+    getOfferPhysicalRoomCount,
+} from "../../Helpers/hotelRateOfferMapper";
 import HotelCardImage from "./HotelCardImage";
 import {
     EnvironmentOutlined,
@@ -49,7 +57,15 @@ const HotelDet = () => {
     const [hotelDetailsRespObj, setHotelDetailsRespObj] = useState({});
     const [selectedMealPlan, setSelectedMealPlan] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [roomsDetails, setRoomsDetails] = useState({ roomList: [], type: "" });
+    const [roomsDetails, setRoomsDetails] = useState({
+        roomList: [],
+        rateOffers: [],
+        roomCombination: [],
+        type: "",
+        requestedRoomCount: 1,
+        selectionMode: "single",
+    });
+    const [combinatorialSelection, setCombinatorialSelection] = useState([]);
     const [showcancellationModal, setShowCancellationModal] = useState(false);
     const [roomsData, setRoomsData] = useState(null);
     const [inclusiondata, setinclusiondata] = useState([]);
@@ -83,7 +99,7 @@ const HotelDet = () => {
             roomGuests: p.roomGuests || "",
             nationality: p.nationality || "IN",
             supplierParameter: p.supplierParameter || "",
-            currency: "INR",
+            currency: p.currency || "INR",
         };
         fetchHotelRooms(paramsObj);
         fetchStaticHotelDetails(paramsObj);
@@ -185,132 +201,218 @@ const HotelDet = () => {
             parsedGuests = [];
         }
 
+        const normalizedGuests = normalizeRoomGuestsForSearch(parsedGuests);
+        const requestedRoomCount = Math.max(1, normalizedGuests.length || parsedGuests.length || 1);
+
         const reqObj = {
             traceId: params.traceId || "",
             hotelCode: params.hotelCode,
             checkInDate: params.checkInDate,
             checkOutDate: params.checkOutDate,
             hotelCityCode: params.hotelCityCode,
-            roomGuests: parsedGuests,
+            roomGuests: normalizedGuests,
             nationality: params.nationality || "IN",
-            supplierParameter: params.supplierParameter,
-            currency: "INR",
+            currency: params.currency || "INR",
         };
+        const searchSupplier =
+            typeof params.supplierParameter === "string"
+                ? params.supplierParameter.trim()
+                : "";
+        if (searchSupplier) {
+            reqObj.supplierParameter = searchSupplier;
+        }
+
+        setCombinatorialSelection([]);
 
         Apiclient1.post("Hotel/HotelRooms", reqObj)
             .then((res) => {
+                const parsed = parseHotelRoomsResponse(res, { requestedRoomCount });
+                const { session, roomList, rateOffers, errorMessage, selectionMode } = parsed;
+
                 setHotelDetailsRespObj((prev) => ({
                     ...prev,
-                    traceId: params.traceId || res?.traceId || res?.data?.traceId || prev.traceId,
+                    traceId: params.traceId || session.traceId || prev.traceId,
                 }));
-                const roomsData = res?.data?.hotelRooms || res?.data || res || {};
-                const rawList = roomsData?.rooms || roomsData?.roomList || res?.data?.rooms || res?.rooms || [];
 
-                if (Array.isArray(rawList) && rawList.length > 0) {
-                    const normalizedList = rawList.map((room, idx) => {
-                        let ratePlans = room.ratePlans || [];
-                        if (ratePlans.length === 0 && (room.price || room.totalPrice || room.avgPerRoomPerNightPrice)) {
-                            ratePlans = [{
-                                ratePlanId: room.ratePlanId || room.rateId || `rp_${idx}`,
-                                ratePlanName: room.ratePlanName || room.roomName || room.name,
-                                mealPlan: room.mealPlan || room.boardName || "Room Only",
-                                price: room.price || { total: room.avgPerRoomPerNightPrice || room.totalPrice || 0 },
-                                prefPrice: room.prefPrice || { total: room.avgPerRoomPerNightPrice || room.totalPrice || 0 },
-                                refundable: room.refundable ?? false,
-                                lastCancellationDate: room.lastCancellationDate || null,
-                                cancellationPolicy: room.cancellationPolicy || [],
-                                inclusions: room.inclusions || [],
-                                amenities: room.amenities || [],
-                                supplierParameter: room.supplierParameter || roomsData.supplierParameter || "",
-                            }];
-                        }
-                        return {
-                            ...room,
-                            roomId: String(room.roomId ?? room.roomCode ?? idx),
-                            roomName: room.roomName || room.name || "Standard Room",
-                            roomDesc: room.roomDesc || room.description || "",
-                            ratePlans: ratePlans.map((rp) => {
-                                const rpPrice = Number(rp?.price?.total || rp?.prefPrice?.total || rp?.avgPerRoomPerNightPrice || rp?.roomPublishPrice || rp?.totalPrice || 0);
-                                const isRef = rp.refundable ?? (rp.cancellationPolicy?.length > 0 ? (rp.cancellationPolicy[0]?.penaltyAmount === "0" || rp.cancellationPolicy[0]?.penaltyAmount === 0 || Number(rp.cancellationPolicy[0]?.penaltyAmount) === 0) : false);
-                                return {
-                                    ...rp,
-                                    price: rp.price?.total ? rp.price : { total: rpPrice },
-                                    prefPrice: rp.prefPrice?.total ? rp.prefPrice : { total: rpPrice },
-                                    refundable: isRef,
-                                    supplierParameter: rp.supplierParameter || room.supplierParameter || roomsData.supplierParameter || "",
-                                    roomsId: roomsData.roomsId || rp.roomsId || "",
-                                };
-                            }),
-                        };
-                    });
-
-                    setRoomsDetails({ ...roomsData, roomList: normalizedList });
-                    setFilteredRooms(normalizedList);
-
-                    setHotelDetailsRespObj((prev) => {
-                        const updated = { ...prev };
-                        if (roomsData.hotelName && !updated.hotelName) updated.hotelName = roomsData.hotelName;
-                        if (roomsData.starRating && !updated.starRating) updated.starRating = roomsData.starRating;
-                        if (roomsData.address && (!updated.addresses || !updated.addresses.address)) {
-                            updated.addresses = { address: roomsData.address };
-                        }
-                        if (roomsData.hotelFacility?.length > 0 && (!updated.hotelFacility || updated.hotelFacility.length === 0)) {
-                            updated.hotelFacility = roomsData.hotelFacility;
-                        }
-                        if (roomsData.roomsId) updated.roomsId = roomsData.roomsId;
-                        if (roomsData.traceId) updated.traceId = roomsData.traceId;
-                        if (roomsData.supplierParameter) updated.supplierParameter = roomsData.supplierParameter;
-                        if (roomsData.reservationPolicy) updated.reservationPolicy = roomsData.reservationPolicy;
-                        return updated;
-                    });
-                } else {
-                    setRoomsDetails({ ...roomsData, roomList: [] });
-                    setFilteredRooms([]);
+                if (errorMessage && roomList.length === 0) {
+                    message.error(errorMessage, 5);
+                } else if (errorMessage) {
+                    message.warning(errorMessage, 4);
                 }
+
+                const warnings = session.warningsMessage;
+                if (Array.isArray(warnings) && warnings.length > 0) {
+                    message.warning(warnings.join(" "), 5);
+                }
+
+                setRoomsDetails({
+                    ...session,
+                    roomList,
+                    rateOffers,
+                    requestedRoomCount,
+                    selectionMode: selectionMode || "single",
+                    type: session.fixedFormat || "",
+                });
+                setFilteredRooms(roomList);
+
+                setHotelDetailsRespObj((prev) => {
+                    const updated = { ...prev };
+                    if (session.hotelName && !updated.hotelName) updated.hotelName = session.hotelName;
+                    if (session.starRating && !updated.starRating) updated.starRating = session.starRating;
+                    if (session.address && (!updated.addresses || !updated.addresses.address)) {
+                        updated.addresses = { address: session.address };
+                    }
+                    if (session.hotelFacility?.length > 0 && (!updated.hotelFacility || updated.hotelFacility.length === 0)) {
+                        updated.hotelFacility = session.hotelFacility;
+                    }
+                    if (session.roomsId) updated.roomsId = session.roomsId;
+                    if (session.traceId) updated.traceId = session.traceId;
+                    if (session.reservationPolicy) updated.reservationPolicy = session.reservationPolicy;
+                    if (session.hotelCode) updated.hotelCode = session.hotelCode;
+                    if (session.description && !updated.description) updated.description = session.description;
+                    if (session.images?.length > 0 && (!updated.images || updated.images.length === 0)) {
+                        updated.images = session.images;
+                    }
+                    if (session.latitude) updated.latitude = session.latitude;
+                    if (session.longitude) updated.longitude = session.longitude;
+                    updated.roomCombination = session.roomCombination;
+                    return updated;
+                });
+
+                if (roomList.length === 0 && !errorMessage) {
+                    const comboCtx = parsed.combinationContext;
+                    const poolTooSmall =
+                        requestedRoomCount > 1 &&
+                        comboCtx?.mode === "pool" &&
+                        comboCtx.pool?.size > 0 &&
+                        comboCtx.pool.size < requestedRoomCount;
+                    message.info(
+                        poolTooSmall
+                            ? "This hotel cannot book the requested number of rooms from the returned room combinations."
+                            : "No rooms available for this hotel with your search criteria.",
+                        5
+                    );
+                }
+
                 setLoading(false);
             })
             .catch((err) => {
                 console.error("HotelRooms error:", err);
+                message.error(err?.message || "Failed to load hotel rooms.");
                 setLoading(false);
             });
     };
 
-    const navigateToCheckout = (roomsArray) => {
-        const hotelDetSearchParams = queryString.parse(window.location.search);
-        let roomsList = [];
-        if (Array.isArray(roomsArray)) {
-            roomsList = roomsArray;
-        } else if (roomsArray?.combineRooms && Array.isArray(roomsArray.combineRooms)) {
-            roomsList = roomsArray.combineRooms;
-        } else if (roomsArray && typeof roomsArray === "object") {
-            roomsList = [roomsArray];
+    const isCombinatorialSelection = () =>
+        roomsDetails?.selectionMode === "combinatorial";
+
+    const toggleCombinatorialCard = (displayCard) => {
+        const key = displayCard?.offerKey || displayCard?.roomId;
+        const requested = roomsDetails?.requestedRoomCount || 1;
+        setCombinatorialSelection((prev) => {
+            const exists = prev.some(
+                (c) => (c?.offerKey || c?.roomId) === key
+            );
+            if (exists) {
+                return prev.filter((c) => (c?.offerKey || c?.roomId) !== key);
+            }
+            if (prev.length >= requested) {
+                message.warning(`You can select up to ${requested} room rate(s) for this search.`, 4);
+                return prev;
+            }
+            return [...prev, displayCard];
+        });
+    };
+
+    const handleCombinatorialCheckout = () => {
+        const requested = roomsDetails?.requestedRoomCount || 1;
+        if (combinatorialSelection.length !== requested) {
+            message.error(`Select ${requested} room rate(s) before continuing.`, 5);
+            return;
+        }
+        const session = {
+            roomsId: hotelDetailsRespObj?.roomsId || roomsDetails?.roomsId || "",
+        };
+        let roomGuestsParsed = [];
+        try {
+            const p = queryString.parse(window.location.search);
+            roomGuestsParsed =
+                typeof p.roomGuests === "string"
+                    ? JSON.parse(p.roomGuests)
+                    : p.roomGuests || [];
+        } catch {
+            roomGuestsParsed = [];
+        }
+        const selection = buildCheckoutSelectionFromDisplayCards(
+            combinatorialSelection,
+            session,
+            normalizeRoomGuestsForSearch(roomGuestsParsed)
+        );
+        if (!selection.ok) {
+            message.error(selection.reason, 6);
+            return;
+        }
+        navigateToCheckout(selection);
+    };
+
+    const handleBookOffer = (displayCard) => {
+        if (isCombinatorialSelection()) {
+            toggleCombinatorialCard(displayCard);
+            return;
         }
 
-        if (roomsList.length > 0) {
-            let ratePlans = roomsList.map((data) => ({
-                roomsId: data.roomsId || data.roomsID || hotelDetailsRespObj?.roomsId || "",
-                ratePlanId: data.ratePlanId || data.rateID || data.rateId || "",
-            }));
+        const session = {
+            roomsId: hotelDetailsRespObj?.roomsId || roomsDetails?.roomsId || "",
+        };
+        const selection = buildCheckoutSelectionFromDisplayCard(displayCard, session);
+        if (!selection.ok) {
+            message.error(selection.reason, 5);
+            return;
+        }
+        const requested = roomsDetails?.requestedRoomCount || 1;
+        const offerCount = getOfferPhysicalRoomCount(selection.offer);
+        if (offerCount !== requested) {
+            message.error(
+                `This rate covers ${offerCount} room(s), but your search requires ${requested} room(s). Please choose a matching offer.`,
+                6
+            );
+            return;
+        }
+        navigateToCheckout(selection);
+    };
 
-            const roomsIdVal =
-                roomsList[0]?.roomsId ||
-                roomsList[0]?.roomsID ||
-                hotelDetailsRespObj?.roomsId ||
-                hotelDetailsRespObj?.roomsID ||
-                hotelDetSearchParams?.roomsId ||
-                hotelDetSearchParams?.roomsID ||
-                "";
+    const isCardCombinatorialSelected = (displayCard) =>
+        combinatorialSelection.some(
+            (c) =>
+                (c?.offerKey || c?.roomId) ===
+                (displayCard?.offerKey || displayCard?.roomId)
+        );
 
+    const navigateToCheckout = (payload) => {
+        const hotelDetSearchParams = queryString.parse(window.location.search);
+
+        if (!payload?.ok) {
+            message.error("Please select a valid Room & Rate Plan", 3);
+            return;
+        }
+
+        const roomsList = payload.selectedRooms || [];
+        const ratePlans = payload.ratePlansQuery || [];
+        const selectedRateOffers = payload.selectedRateOffers || [];
+        let roomsIdVal = payload.roomsId || "";
+        let supplierParameterVal = payload.supplierParameter || "";
+
+        if (roomsList.length > 0 && ratePlans.length > 0) {
+            if (!roomsIdVal) {
+                roomsIdVal =
+                    hotelDetailsRespObj?.roomsId ||
+                    hotelDetSearchParams?.roomsId ||
+                    "";
+            }
             const traceIdVal = hotelDetSearchParams?.traceId || hotelDetailsRespObj?.traceId || "";
-            const supplierParameterVal =
-                roomsList[0]?.supplierParameter ||
-                hotelDetSearchParams?.supplierParameter ||
-                hotelDetailsRespObj?.supplierParameter ||
-                "";
 
             const hotelCodeVal =
                 hotelDetSearchParams?.hotelCode ||
-                hotelDetSearchParams?.hotelId ||
                 hotelDetailsRespObj?.hotelCode ||
                 "";
 
@@ -368,6 +470,9 @@ const HotelDet = () => {
                 address: hotelAddr,
                 images: hotelDetailsRespObj?.images || [],
                 selectedRooms: roomsList,
+                selectedRateOffers,
+                roomsId: roomsIdVal,
+                supplierParameter: supplierParameterVal,
                 roomImages: roomsList[0]?.roomImages || hotelDetailsRespObj?.images || [],
                 roomGuests: roomGuestsParam,
                 checkInDate: checkInParam,
@@ -386,14 +491,14 @@ const HotelDet = () => {
                 checkOutDate: checkOutParam,
                 roomGuests: roomGuestsParam,
                 nationality: hotelDetSearchParams?.nationality || "IN",
-                currency: "INR",
+                currency: hotelDetSearchParams?.currency || roomsDetails?.currencyISOCode || "INR",
             };
 
             const query = queryString.stringify(queryObj);
             history("/hotels/checkout?" + query);
-        } else {
-            message.error("Please select a valid Room & Rate Plan", 3);
+            return;
         }
+        message.error("Please select a valid Room & Rate Plan", 3);
     };
 
     const handleMealPlanSelection = (values) => {
@@ -403,7 +508,12 @@ const HotelDet = () => {
 
     const roomHasMeal = (room, keywords) =>
         room?.ratePlans?.some(rp =>
-            keywords.some(kw => (rp.mealPlan || "").toLowerCase().includes(kw.toLowerCase()))
+            keywords.some(kw => {
+                const meal = (rp.mealPlan || "").toLowerCase();
+                const name = (rp.ratePlanName || "").toLowerCase();
+                const kwl = kw.toLowerCase();
+                return meal.includes(kwl) || name.includes(kwl);
+            })
         );
     const roomIsRefundable = (room) =>
         room?.ratePlans?.some(rp => rp.refundable === true);
@@ -662,15 +772,10 @@ const HotelDet = () => {
     const addressDisplay = hotelDetailsRespObj?.addresses?.address || hotelDetailsRespObj?.address || hotelDetailsRespObj?.hotelAddress || hotelDetUrlParams?.address || "";
 
     const startingPrice = useMemo(() => {
-        let min = Infinity;
-        roomsDetails?.roomList?.forEach(r => {
-            r?.ratePlans?.forEach(rp => {
-                const p = Number(rp?.price?.total || rp?.prefPrice?.total || rp?.avgPerRoomPerNightPrice || rp?.roomPublishPrice || 0);
-                if (p > 0 && p < min) min = p;
-            });
-        });
+        const fromList = getDisplayListMinPrice(roomsDetails?.roomList);
+        if (fromList > 0) return fromList;
         const firstP = Number(firstRatePlan?.price?.total || firstRatePlan?.avgPerRoomPerNightPrice || 0);
-        return min !== Infinity ? min : firstP;
+        return firstP;
     }, [roomsDetails.roomList, firstRatePlan]);
 
     const roomSliderSettings = {
@@ -908,10 +1013,15 @@ const HotelDet = () => {
                             ) : filteredRooms?.length > 0 ? (
                                 <div className="rooms-card-list">
                                     {filteredRooms.map((hotelRoom, index) => (
-                                        <div className="room-card-modern" key={hotelRoom?.roomId || index}>
+                                        <div className="room-card-modern" key={hotelRoom?.offerKey || hotelRoom?.roomId || index}>
                                             <div className="room-card-header">
                                                 <div className="room-title-area">
                                                     <h3 className="room-name">{hotelRoom?.roomName || hotelRoom?.roomDesc}</h3>
+                                                    {Number(hotelRoom?.noOfRooms) > 1 && (
+                                                        <Tag color="blue" style={{ marginTop: 6 }}>
+                                                            {hotelRoom.noOfRooms} rooms in this rate
+                                                        </Tag>
+                                                    )}
                                                     {hotelRoom?.roomDesc && hotelRoom.roomDesc !== hotelRoom.roomName && (
                                                         <p className="room-short-desc">{hotelRoom.roomDesc}</p>
                                                     )}
@@ -1017,7 +1127,7 @@ const HotelDet = () => {
                                                             <div className="price-display-box">
                                                                 <span className="currency-symbol">₹</span>
                                                                 <span className="amount-num">
-                                                                    {Number(ratePlan?.price?.total || ratePlan?.prefPrice?.total || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                                    {Number(ratePlan?.price?.total || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 </span>
                                                             </div>
                                                             <span className="per-night-label">per night</span>
@@ -1028,22 +1138,13 @@ const HotelDet = () => {
                                                             <Button
                                                                 type="primary"
                                                                 className="choose-room-primary-btn"
-                                                                onClick={() => navigateToCheckout([{
-                                                                    roomId: hotelRoom.roomId,
-                                                                    ratePlanId: ratePlan.ratePlanId,
-                                                                    roomsId: hotelDetailsRespObj.roomsId,
-                                                                    roomName: hotelRoom.roomName,
-                                                                    roomImages: hotelRoom?.roomImageList || [],
-                                                                    price: ratePlan.price,
-                                                                    refundable: ratePlan.refundable,
-                                                                    cancellationPolicy: ratePlan.cancellationPolicy,
-                                                                    lastCancellationDate: ratePlan.lastCancellationDate,
-                                                                    supplierParameter: ratePlan.supplierParameter,
-                                                                    mealPlan: ratePlan.ratePlanName || ratePlan.mealPlan || "",
-                                                                    inclusions: ratePlan.inclusions || [],
-                                                                }])}
+                                                                onClick={() => handleBookOffer(hotelRoom)}
                                                             >
-                                                                Book Room
+                                                                {isCombinatorialSelection()
+                                                                    ? isCardCombinatorialSelected(hotelRoom)
+                                                                        ? "Selected"
+                                                                        : "Select Room"
+                                                                    : "Book Room"}
                                                             </Button>
                                                         </div>
                                                     </div>
@@ -1051,6 +1152,42 @@ const HotelDet = () => {
                                             </div>
                                         </div>
                                     ))}
+                                    {isCombinatorialSelection() && (
+                                        <div
+                                            className="combinatorial-checkout-bar"
+                                            style={{
+                                                marginTop: 16,
+                                                padding: "12px 16px",
+                                                display: "flex",
+                                                flexWrap: "wrap",
+                                                gap: 12,
+                                                alignItems: "center",
+                                                justifyContent: "space-between",
+                                                border: "1px solid #e8e8e8",
+                                                borderRadius: 8,
+                                                background: "#fafafa",
+                                            }}
+                                        >
+                                            <span>
+                                                {combinatorialSelection.length} of{" "}
+                                                {roomsDetails?.requestedRoomCount || 1} room rate(s) selected
+                                                {combinatorialSelection.length > 0 &&
+                                                    combinatorialSelection.length <
+                                                        (roomsDetails?.requestedRoomCount || 1) &&
+                                                    " — choose one rate per room in your search."}
+                                            </span>
+                                            <Button
+                                                type="primary"
+                                                disabled={
+                                                    combinatorialSelection.length !==
+                                                    (roomsDetails?.requestedRoomCount || 1)
+                                                }
+                                                onClick={handleCombinatorialCheckout}
+                                            >
+                                                Continue to Checkout
+                                            </Button>
+                                        </div>
+                                    )}
                                 </div>
                             ) : (
                                 <div className="no-rooms-fallback-card">

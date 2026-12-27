@@ -216,13 +216,15 @@ const HotelDetailsBox = ({ Ids, hotelDetailsObj, hotelSearchData = {} }) => {
 
   // Cancellation policies from all possible API locations
   const cancellationPolicies = useMemo(() => {
+    const pricedOffers = [
+      hotelDetailsObj?.selectedRateOffer,
+      ...(hotelDetailsObj?.selectedRateOffers || []),
+    ].filter(Boolean);
     const candidates = [
       hotelDetailsObj?.cancellationPolicy,
-      hotelDetailsObj?.combineRoom?.[0]?.combineRooms?.[0]?.cancellationPolicy,
       hotelDetailsObj?.combineRoom?.[0]?.cancellationPolicy,
-      hotelDetailsObj?.rooms?.[0]?.ratePlans?.[0]?.cancellationPolicy,
-      hotelDetailsObj?.rooms?.[0]?.cancellationPolicy,
-      roomData?.ratePlans?.[0]?.cancellationPolicy,
+      hotelDetailsObj?.combineRoom?.[0]?.combineRooms?.[0]?.cancellationPolicy,
+      ...pricedOffers.map((o) => o?.ratePlan?.cancellationPolicy),
       roomData?.cancellationPolicy,
       hotelDetailsObj?.cancellationPolicies,
       selectedHotelInfo?.selectedRooms?.[0]?.cancellationPolicy,
@@ -436,11 +438,9 @@ const HotelDetailsBox = ({ Ids, hotelDetailsObj, hotelSearchData = {} }) => {
       roomData?.LastCancellationDate ||
       hotelDetailsObj?.combineRoom?.[0]?.combineRooms?.[0]?.lastCancellationDate ||
       hotelDetailsObj?.combineRoom?.[0]?.combineRooms?.[0]?.LastCancellationDate ||
+      hotelDetailsObj?.selectedRateOffer?.ratePlan?.lastCancellationDate ||
+      hotelDetailsObj?.selectedRateOffers?.[0]?.ratePlan?.lastCancellationDate ||
       hotelDetailsObj?.combineRoom?.[0]?.lastCancellationDate ||
-      hotelDetailsObj?.combineRoom?.[0]?.LastCancellationDate ||
-      hotelDetailsObj?.rooms?.[0]?.ratePlans?.[0]?.lastCancellationDate ||
-      hotelDetailsObj?.rooms?.[0]?.ratePlans?.[0]?.LastCancellationDate ||
-      hotelDetailsObj?.rooms?.[0]?.lastCancellationDate ||
       hotelDetailsObj?.lastCancellationDate;
 
     if (rawDate && typeof rawDate === "string" && !rawDate.startsWith("0001") && !rawDate.startsWith("1900")) {
@@ -455,9 +455,9 @@ const HotelDetailsBox = ({ Ids, hotelDetailsObj, hotelSearchData = {} }) => {
     const rawDate =
       roomData?.lastVoucherDate ||
       hotelDetailsObj?.combineRoom?.[0]?.combineRooms?.[0]?.lastVoucherDate ||
+      hotelDetailsObj?.selectedRateOffer?.ratePlan?.lastVoucherDate ||
+      hotelDetailsObj?.selectedRateOffers?.[0]?.ratePlan?.lastVoucherDate ||
       hotelDetailsObj?.combineRoom?.[0]?.lastVoucherDate ||
-      hotelDetailsObj?.rooms?.[0]?.ratePlans?.[0]?.lastVoucherDate ||
-      hotelDetailsObj?.rooms?.[0]?.lastVoucherDate ||
       hotelDetailsObj?.lastVoucherDate;
 
     if (rawDate && typeof rawDate === "string" && !rawDate.startsWith("0001") && !rawDate.startsWith("1900")) {
