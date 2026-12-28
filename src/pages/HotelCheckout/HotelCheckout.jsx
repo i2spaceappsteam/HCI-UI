@@ -36,6 +36,11 @@ import queryString from "query-string";
 
 import ApiClient from "../../Helpers/ApiClient";
 import Apiclient1 from "../../Helpers/Apiclient1";
+import {
+  buildHotelPriceRequest,
+  mapHotelPriceResponse,
+  getHotelPriceErrorMessage,
+} from "../../Helpers/hotelPriceMapper";
 import "./HotelCheckout.scss";
 
 import moment from "moment";
@@ -179,217 +184,96 @@ const HotelCheckout = ({ location }) => {
     setHotelSearchData({});
     setRoomGuestInfo([]);
 
-    let ratePlansObj = [];
-    try {
-      if (typeof hotelParams.ratePlans === "string") {
-        ratePlansObj = JSON.parse(hotelParams.ratePlans);
-      } else if (Array.isArray(hotelParams.ratePlans)) {
-        ratePlansObj = hotelParams.ratePlans;
-      }
-    } catch (e) {
-      ratePlansObj = [];
+    const priceReq = buildHotelPriceRequest(hotelParams, selectedHotelInfo);
+    if (!priceReq.ok) {
+      message.error(priceReq.error, 5);
+      setLoading(false);
+      return;
     }
 
-    const supplierParamVal =
-      hotelParams.supplierParameter ||
-      hotelParams.supplierparameter ||
-      "";
+    console.log("HotelPrice request body:", priceReq.body);
 
-    const requestBody = {
-      traceId: hotelParams.traceId || "",
-      hotelCode: hotelParams.hotelCode || "",
-      roomsId: hotelParams.roomsId || hotelParams.roomsID || "",
-      supplierParameter: supplierParamVal,
-      // supplierParamter: supplierParamVal,
-      ratePlans: ratePlansObj.map((rp) => ({
-        roomsId: rp.roomsId || rp.roomsID || "",
-        ratePlanId: rp.ratePlanId || "",
-      })),
-    };
-
-    console.log("HotelPrice request body:", requestBody);
-
-    Apiclient1.post("Hotel/HotelPrice", requestBody)
+    Apiclient1.post("Hotel/HotelPrice", priceReq.body)
       .then((res) => {
         console.log("HotelPrice response:", res);
 
-        const hasErrors = res?.errors?.length > 0 && res.errors.some((e) => e.errorCode);
-
-        if (!hasErrors && res?.hotels) {
-          const hotels = res.hotels;
-          const {
-            purchaseType,
-            repriceId,
-            traceId,
-            currencyISOCode,
-            sessionInfo,
-            isPriceChange,
-          } = res;
-
-          const traceIdVal = traceId || hotelParams.traceId || "";
-
-          setIds({
-            traceId: traceIdVal,
-            repriceId: repriceId || null,
+        const apiError = getHotelPriceErrorMessage(res);
+        if (res?.errors?.length > 0) {
+          res.errors.forEach((err) => {
+            if (err.errorCode === "SOLDOUT") {
+              message.error(err.errorDetail || "Room is sold out", 5);
+            }
           });
+        }
+        if (apiError && !res?.hotels) {
+          message.error(apiError, 5);
+          setLoading(false);
+          return;
+        }
 
-          // Build combineRoom for backwards compatibility with UI components
-          let combineRoom = [];
-          if (hotels.combineRoom && hotels.combineRoom.length > 0) {
-            combineRoom = hotels.combineRoom;
-          } else if (hotels.rooms && hotels.rooms.length > 0) {
-            let totalBasePrice = 0;
-            let totalTax = 0;
-            let totalOtherCharges = 0;
-            let totalExtraGuestCharges = 0;
-            let totalDiscount = 0;
-            let grandTotal = 0;
-            let agentMarkup = 0;
+        const mapped = mapHotelPriceResponse(res, {
+          selectedRatePlanId: priceReq.selectedRatePlanId,
+          selectedRatePlanIds: priceReq.selectedRatePlanIds,
+          selectedHotelInfo,
+          hotelParams,
+          hasPolicy,
+        });
 
-            const combineRooms = hotels.rooms.map((room) => {
-              const ratePlan = room.ratePlans?.[0] || {};
-              const priceObj = ratePlan.price || ratePlan.prefPrice || {};
-              const base = Number(priceObj.base || 0);
-              const tax = Number(priceObj.tax || 0);
-              const discount = Number(priceObj.discount || 0);
-              const total = Number(priceObj.total || (base + tax));
+        if (!mapped.ok) {
+          message.error(mapped.error || apiError || "Failed to fetch hotel pricing details.", 5);
+          setLoading(false);
+          return;
+        }
 
-              totalBasePrice += base;
-              totalTax += tax;
-              totalOtherCharges += Number(priceObj.otherCharges || 0);
-              totalExtraGuestCharges += Number(priceObj.extraGuestCharges || 0);
-              totalDiscount += discount;
-              grandTotal += total;
-              agentMarkup += Number(priceObj.agentMarkup || 0);
+        if (apiError) {
+          message.warning(apiError, 4);
+        }
 
-              return {
-                roomId: room.roomId,
-                roomName: room.roomName,
-                roomType: room.roomTypeId || room.roomName || "",
-                ratePlanName: ratePlan.ratePlanName || room.roomName || "",
-                priceDetails: {
-                  base,
-                  tax,
-                  discount,
-                  total,
-                  totalBasePrice: base,
-                  otherCharges: Number(priceObj.otherCharges || 0),
-                  extraGuestCharges: Number(priceObj.extraGuestCharges || 0),
-                  agentMarkup: Number(priceObj.agentMarkup || 0),
-                  markup: 0,
-                  adminCommission: 0,
-                },
-                price: total,
-                cancellationPolicy: ratePlan.cancellationPolicy || [],
-                lastCancellationDate: ratePlan.lastCancellationDate || selectedHotelInfo?.selectedRooms?.[0]?.lastCancellationDate || null,
-                refundable: ratePlan.refundable ?? true,
-              };
-            });
+        const { hotelPriceData: mappedPrice, rootMeta, warnings } = mapped;
+        const hotels = mappedPrice;
+        const traceIdVal = rootMeta.traceId || hotelParams.traceId || "";
 
-            const firstRoomCancelPolicy =
-              (hasPolicy(combineRooms[0]?.cancellationPolicy) ? combineRooms[0].cancellationPolicy : null) ||
-              (hasPolicy(hotels.rooms?.[0]?.ratePlans?.[0]?.cancellationPolicy) ? hotels.rooms[0].ratePlans[0].cancellationPolicy : null) ||
-              (hasPolicy(hotels.rooms?.[0]?.cancellationPolicy) ? hotels.rooms[0].cancellationPolicy : null) ||
-              (hasPolicy(hotels.cancellationPolicy) ? hotels.cancellationPolicy : null) ||
-              (hasPolicy(selectedHotelInfo?.selectedRooms?.[0]?.cancellationPolicy) ? selectedHotelInfo.selectedRooms[0].cancellationPolicy : null) ||
-              [];
+        setIds({
+          traceId: traceIdVal,
+          repriceId: rootMeta.repriceId || null,
+        });
 
-            combineRoom = [
-              {
-                combineRooms,
-                cancellationPolicy: firstRoomCancelPolicy,
-                lastCancellationDate: combineRooms[0]?.lastCancellationDate || selectedHotelInfo?.selectedRooms?.[0]?.lastCancellationDate || hotels.lastCancellationDate || null,
-                inclusions: combineRooms[0]?.inclusions || hotels.inclusions || [],
-                mealPlan: combineRooms[0]?.ratePlanName || combineRooms[0]?.mealPlan || "",
-                price: grandTotal,
-                agentMarkup,
-                priceDetails: {
-                  base: totalBasePrice,
-                  tax: totalTax,
-                  totalTax: totalTax,
-                  discount: totalDiscount,
-                  total: grandTotal,
-                  totalBasePrice,
-                  otherCharges: totalOtherCharges,
-                  extraGuestCharges: totalExtraGuestCharges,
-                  agentMarkup,
-                  markup: 0,
-                  adminCommission: 0,
-                },
-              },
-            ];
-          }
+        if (rootMeta.isPriceChange) {
+          message.warning("The price for your selected room has changed. Please review the updated total.", 5);
+        }
 
-          const priceSupplierParam =
-            res?.hotels?.rooms?.[0]?.ratePlans?.[0]?.supplierparameter ||
-            res?.hotels?.rooms?.[0]?.ratePlans?.[0]?.supplierParameter ||
-            res?.hotels?.combineRoom?.[0]?.supplierParameter ||
-            res?.hotels?.combineRoom?.[0]?.supplierParameter ||
-            // res?.hotels?.supplierParamter ||
-            res?.hotels?.supplierParameter ||
-            res?.supplierparameter ||
-            res?.supplierParameter ||
-            supplierParamVal ||
-            "";
+        if (Array.isArray(warnings) && warnings.length > 0) {
+          message.warning(warnings.join(" "), 5);
+        }
 
-          const hotelImages =
-            (hotels.imageList && hotels.imageList.length > 0 ? hotels.imageList : null) ||
-            (hotels.images && hotels.images.length > 0 ? hotels.images : null) ||
-            (selectedHotelInfo?.images && selectedHotelInfo.images.length > 0 ? selectedHotelInfo.images : null) ||
-            [];
+        const hotelImages =
+          (hotels.imageList && hotels.imageList.length > 0 ? hotels.imageList : null) ||
+          (hotels.images && hotels.images.length > 0 ? hotels.images : null) ||
+          (selectedHotelInfo?.images && selectedHotelInfo.images.length > 0 ? selectedHotelInfo.images : null) ||
+          [];
 
-          const roomImages =
-            (selectedHotelInfo?.roomImages && selectedHotelInfo.roomImages.length > 0 ? selectedHotelInfo.roomImages : null) ||
-            hotelImages;
+        const roomImages =
+          (selectedHotelInfo?.roomImages && selectedHotelInfo.roomImages.length > 0
+            ? selectedHotelInfo.roomImages
+            : null) || hotelImages;
 
-          const resolvedAddress =
-            hotels.hotelAddress ||
-            hotels.address ||
-            selectedHotelInfo?.hotelAddress ||
-            selectedHotelInfo?.address ||
-            "";
+        const resolvedAddress =
+          hotels.hotelAddress ||
+          hotels.address ||
+          selectedHotelInfo?.hotelAddress ||
+          selectedHotelInfo?.address ||
+          "";
 
-          const resolvedCancellationPolicy =
-            (hasPolicy(hotels.rooms?.[0]?.ratePlans?.[0]?.cancellationPolicy)
-              ? hotels.rooms[0].ratePlans[0].cancellationPolicy
-              : null) ||
-            (hasPolicy(hotels.cancellationPolicy)
-              ? hotels.cancellationPolicy
-              : null) ||
-            (hasPolicy(hotels.rooms?.[0]?.cancellationPolicy)
-              ? hotels.rooms[0].cancellationPolicy
-              : null) ||
-            (hasPolicy(hotels.combineRoom?.[0]?.combineRooms?.[0]?.cancellationPolicy)
-              ? hotels.combineRoom[0].combineRooms[0].cancellationPolicy
-              : null) ||
-            (hasPolicy(hotels.combineRoom?.[0]?.cancellationPolicy)
-              ? hotels.combineRoom[0].cancellationPolicy
-              : null) ||
-            (hasPolicy(selectedHotelInfo?.selectedRooms?.[0]?.cancellationPolicy)
-              ? selectedHotelInfo.selectedRooms[0].cancellationPolicy
-              : null) ||
-            [];
-
-          setHotelPriceData({
-            ...hotels,
-            cancellationPolicy: resolvedCancellationPolicy,
-            hotelName: hotels.hotelName || selectedHotelInfo?.hotelName || "",
-            starRating: hotels.starRating || selectedHotelInfo?.starRating || 0,
-            address: resolvedAddress,
-            hotelAddress: resolvedAddress,
-            images: hotelImages,
-            roomImages: roomImages,
-            country: hotels.countryCode || hotels.countryName || selectedHotelInfo?.country || "IN",
-            combineRoom,
-            purchaseType: purchaseType || "instant",
-            traceId: traceIdVal,
-            repriceId,
-            currencyISOCode: currencyISOCode || "INR",
-            sessionInfo,
-            isPriceChange,
-            supplierParameter: priceSupplierParam,
-            // supplierParamter: priceSupplierParam,
-          });
+        setHotelPriceData({
+          ...mappedPrice,
+          hotelName: hotels.hotelName || selectedHotelInfo?.hotelName || "",
+          starRating: hotels.starRating || selectedHotelInfo?.starRating || 0,
+          address: resolvedAddress,
+          hotelAddress: resolvedAddress,
+          images: hotelImages,
+          roomImages,
+          country: hotels.countryCode || hotels.countryName || selectedHotelInfo?.country || "IN",
+        });
 
           // Build searchDataObj (dates, rooms, guests)
           const parseCheckoutDate = (val) => {
@@ -478,12 +362,20 @@ const HotelCheckout = ({ location }) => {
             } catch (e) { }
           }
           if (!roomGuests || roomGuests.length === 0) {
-            if (hotels.rooms?.length > 0) {
-              roomGuests = hotels.rooms.map((r) => ({
-                noOfAdults: Number(r.adultCount || 1),
-                noOfChilds: Number(r.childCount || 0),
-                childAge: r.childAge || r.childAges || r.childrenAges || [],
-              }));
+            const pricedOffers =
+              hotels.selectedRateOffers?.length > 0
+                ? hotels.selectedRateOffers
+                : hotels.selectedRateOffer
+                  ? [hotels.selectedRateOffer]
+                  : [];
+            if (pricedOffers.length > 0) {
+              roomGuests = pricedOffers.flatMap((offer) =>
+                (offer.rooms || []).map((r) => ({
+                  noOfAdults: Number(r.maxAdult || r.adultCount || 1),
+                  noOfChilds: Number(r.minChildren || r.childCount || 0),
+                  childAge: Array.isArray(r.childAge) ? r.childAge : [],
+                }))
+              );
             }
           }
 
@@ -492,7 +384,7 @@ const HotelCheckout = ({ location }) => {
             checkOutDate,
             roomGuests,
             supplier: hotels.supplier || hotelParams.supplier || "none",
-            supplierParameter: priceSupplierParam,
+            supplierParameter: mappedPrice.supplierParameter || "",
           };
           setHotelSearchData(searchDataObj);
           setHotelCheckOutData({});
@@ -585,17 +477,6 @@ const HotelCheckout = ({ location }) => {
 
           setRoomGuestInfo(roomInfoArr);
           guestDetailsForm.setFieldsValue(initialFormValues);
-        } else if (res?.errors?.length > 0) {
-          res.errors.forEach((err) => {
-            if (err.errorCode === "SOLDOUT") {
-              message.error(err.errorDetail || "Room is sold out", 5);
-            } else {
-              message.error(err.errorDetail || err.errorMessage || "Price fetch failed");
-            }
-          });
-        } else {
-          message.error("Failed to fetch hotel pricing details.");
-        }
         setLoading(false);
       })
       .catch((err) => {

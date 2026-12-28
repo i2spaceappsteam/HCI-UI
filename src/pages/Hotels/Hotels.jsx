@@ -115,7 +115,7 @@ const Hotels = (props) => {
       countryCode: "AE",
       isHotelDescriptionRequried: false,
       currency: "INR",
-      traceId: "string",
+      traceId: "",
       userId: 1,
       roleType: 4,
       membership: 1,

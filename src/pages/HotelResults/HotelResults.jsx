@@ -10,6 +10,7 @@ import {
   Button,
   Modal,
   Form,
+  message,
 } from "antd";
 import Hotels from "../Hotels/Hotels"
 
@@ -28,8 +29,15 @@ import "../HotelResults/HotelResults.scss";
 import { useSelector, useDispatch } from "react-redux";
 import {
   setShortedHotelModalVisible as setShortedHotelModalVisibleAction,
-  setShortedHotelListCount as setShortedHotelListCountAction
+  setShortedHotelListCount as setShortedHotelListCountAction,
+  setSearchHotelObj,
 } from "../../store/slices/hotelSlice";
+import {
+  normalizeRoomGuestsForSearch,
+  mapHotelSearchResultForListing,
+  getHotelSearchErrorMessage,
+  hasBlockingSearchErrors,
+} from "../../Helpers/hotelSearchHelpers";
 import PageLoader from "../../common/PageLoader";
 const Filter = React.lazy(() => import('../Filters/Filter'))
 const HotelContainer = React.lazy(() => import('./HotelContainer'))
@@ -94,11 +102,12 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
       let staticObj = {
         traceId: "",
         cityId: hotelCityCode.cityId,
-        hotelCityCode: hotelCityCode.cityId,
+        hotelCityCode: hotelSearchParams.hotelCityCode || hotelCityCode.cityId || "",
         checkInDate: hotelSearchParams.checkInDate || hotelSearchParams.checkIn || "",
         checkOutDate: hotelSearchParams.checkOutDate || hotelSearchParams.checkOut || "",
         roomGuests: roomGuests,
         nationality: hotelSearchParams?.nationality || "IN",
+        currency: hotelSearchParams?.currency || "INR",
         userId: user?.UserID ?? 1,
         roleType: user?.Role?.Role ?? 3,
         membership: user?.Membership ?? 1,
@@ -163,6 +172,7 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
       if (hotelSearchParams) {
         let hotelCityCode = queryString.parse(hotelSearchParams.hotelCityCode);
         const roomGuests = JSON.parse(hotelSearchParams.roomGuests || "[]");
+        const normalizedRoomGuests = normalizeRoomGuestsForSearch(roomGuests);
 
         let searchReqObj = {
           traceId: "",
@@ -173,28 +183,32 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
           hotelCityCode: hotelCityCode.cityId,
           hotelCode: "",
           geoLocation: { latitude: "", longitude: "" },
-          roomGuests: roomGuests.map((r) => ({
-            noOfAdults: r.noOfAdults,
-            noOfChilds: r.noOfChilds,
-            ChildAge: r.childAge || [],
-          })),
+          roomGuests: normalizedRoomGuests,
           nationality: hotelSearchParams?.nationality ?? "IN",
-          countryCode: "IN",
-          isHotelDescriptionRequried: false,
-          consolidationWaitTime: 0,
+          isHotelDescriptionRequried:
+            hotelSearchParams.isHotelDescriptionRequried === "true" ||
+            hotelSearchParams.isHotelDescriptionRequried === true ||
+            false,
+          consolidationWaitTime: Number(hotelSearchParams.consolidationWaitTime || 0),
         };
         setHotelSearchobj(searchReqObj);
-        setSearchHotelReq((prev) => ({ ...prev, ...searchReqObj }));
-        getHotelDetails(searchReqObj);
+        setSearchHotelReq((prev) => ({
+          ...prev,
+          ...searchReqObj,
+          hotelCityCode: hotelSearchParams.hotelCityCode || prev?.hotelCityCode,
+          cityId: hotelCityCode.cityId,
+          roomGuests: roomGuests,
+        }));
+        getHotelDetails(searchReqObj, hotelSearchParams.hotelCityCode);
       }
     } else if (Object.keys(hotelParam).length > 0) {
       getHotelDetails({ ...hotelParam });
     }
   };
 
-  const getHotelDetails = (searchReqObj) => {
+  const getHotelDetails = (searchReqObj, hotelCityCodeNav = "") => {
     const staticReqObj = {
-      traceId: "string",
+      traceId: "",
       cityId: searchReqObj.hotelCityCode,
       // countryCode: searchReqObj.countryCode || "IN",
       countryCode: "",
@@ -237,7 +251,19 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
         // Step 2: Call Hotel/HotelSearch after static details
         return Apiclient1.post("Hotel/HotelSearch", searchReqObj)
           .then((res) => {
+            const traceIdVal = res?.traceId || res?.data?.traceId || "";
+            const currencyISOCode = res?.currencyISOCode || res?.data?.currencyISOCode || searchReqObj.currency || "INR";
             let hotels = res?.hotels || res?.data?.hotels || [];
+
+            if (hasBlockingSearchErrors(res)) {
+              message.error(getHotelSearchErrorMessage(res), 5);
+            } else {
+              const warnMsg = getHotelSearchErrorMessage(res);
+              if (warnMsg) {
+                message.warning(warnMsg, 4);
+              }
+            }
+
             console.log("Search response:", res);
             console.log(
               "Search hotels:",
@@ -248,19 +274,44 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
 
             if (hotels.length === 0) {
               console.log("No hotels from search.");
+              setTraceId(traceIdVal);
               setResultLoading(false);
               setIsHotelSearchLoad(false);
               setIsLoading(false);
               return;
             }
 
-            setTraceId(res.traceId);
+            setTraceId(traceIdVal);
+
+            try {
+              const saved = localStorage.getItem("HotelSearchBar");
+              if (saved && traceIdVal) {
+                const parsed = JSON.parse(saved);
+                localStorage.setItem(
+                  "HotelSearchBar",
+                  JSON.stringify({ ...parsed, traceId: traceIdVal, currency: currencyISOCode })
+                );
+              }
+            } catch (e) {
+              console.warn("Could not persist search traceId to HotelSearchBar", e);
+            }
+
+            dispatch(
+              setSearchHotelObj({
+                ...searchReqObj,
+                traceId: traceIdVal,
+                currencyISOCode,
+                hotelCityCodeNav: hotelCityCodeNav || undefined,
+              })
+            );
 
             // Step 3: Merge search + static data
             const combinedHotelDetails = hotels.map((hotel) => {
-              const searchId = String(
-                hotel.hotelCode || hotel.HotelCode || hotel.hotelId || hotel.HotelId || ""
-              );
+              const mappedSearch = mapHotelSearchResultForListing(hotel, {
+                traceId: traceIdVal,
+                currencyISOCode,
+              });
+              const searchId = String(mappedSearch.hotelCode || "");
               const matchedStatic = staticMap[searchId];
 
               if (!matchedStatic) {
@@ -268,54 +319,46 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
               }
 
               return {
-                ...hotel,
+                ...mappedSearch,
                 ...(matchedStatic || {}),
-                // Always preserve search API pricing (don't let static overwrite it)
-                hotelCode: hotel.hotelCode || hotel.HotelCode,
-                hotelMinPrice: hotel.hotelMinPrice || hotel.HotelMinPrice || hotel.minPrice || 0,
-                hotelPublishPrice:
-                  hotel.hotelPublishPrice || hotel.HotelPublishPrice || hotel.hotelMinPrice || hotel.minPrice || 0,
-                traceId: res.traceId,
+                supplierParameter: mappedSearch.supplierParameter,
+                serviceTax: mappedSearch.serviceTax,
+                extraGuestCharge: mappedSearch.extraGuestCharge,
+                isFlightDetailsMandatory: mappedSearch.isFlightDetailsMandatory,
+                isRefundable: mappedSearch.isRefundable,
+                isAmendmentAllowed: mappedSearch.isAmendmentAllowed,
                 supplier: hotel.supplier,
-                // Normalized fields with all fallbacks
-                hotelName:
-                  matchedStatic?.hotelName ||
-                  matchedStatic?.HotelName ||
-                  hotel.hotelName ||
-                  hotel.HotelName ||
-                  hotel.propertyName ||
-                  hotel.name ||
-                  "",
-                description: matchedStatic?.description || hotel.description || hotel.Description || "",
+                description: matchedStatic?.description || hotel.description || hotel.Description || mappedSearch.description || "",
                 starRating: Number(
                   matchedStatic?.starRating ??
                   matchedStatic?.StarRating ??
-                  hotel.starRating ??
-                  hotel.StarRating ??
-                  hotel.starRatings ??
-                  hotel.stars ??
+                  mappedSearch.starRating ??
                   0
                 ),
                 images:
-                  matchedStatic?.images?.length > 0 ? matchedStatic.images : hotel.images || hotel.Images || [],
+                  matchedStatic?.images?.length > 0 ? matchedStatic.images : mappedSearch.images || hotel.images || hotel.Images || [],
                 hotelFacility:
                   matchedStatic?.facilities?.length > 0
                     ? matchedStatic.facilities
-                    : matchedStatic?.hotelFacility || hotel.hotelFacility || hotel.facilities || [],
+                    : matchedStatic?.hotelFacility || mappedSearch.hotelFacility || hotel.hotelFacility || hotel.facilities || [],
                 addresses:
                   matchedStatic?.addresses?.length > 0
                     ? matchedStatic.addresses
-                    : hotel.addresses?.length > 0
-                      ? hotel.addresses
-                      : [{ address: hotel.address || hotel.Address || "", cityName: hotel.city || hotel.cityName || "" }],
-                city: matchedStatic?.city || hotel.city || hotel.City || hotel.cityName || "",
-                isPriceAvailable: true,
+                    : mappedSearch.addresses?.length > 0
+                      ? mappedSearch.addresses
+                      : hotel.addresses?.length > 0
+                        ? hotel.addresses
+                        : [{ address: hotel.address || hotel.Address || "", cityName: hotel.city || hotel.cityName || "" }],
+                city: matchedStatic?.city || mappedSearch.city || hotel.city || hotel.City || hotel.cityName || "",
+                hotelMinPrice: mappedSearch.hotelMinPrice,
+                hotelPublishPrice: mappedSearch.hotelPublishPrice,
+                traceId: traceIdVal,
                 isVisible: true,
               };
             });
 
             console.log("Combined hotels:", combinedHotelDetails.length);
-            sethotelalldata(res.filters || {});
+            sethotelalldata(res.filters || res?.data?.filters || {});
             setMainHotelsListResp(combinedHotelDetails);
             setListOfHotels(combinedHotelDetails);
             setResultLoading(false);
@@ -324,6 +367,7 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
           })
           .catch((searchErr) => {
             console.error("HotelSearch error:", searchErr);
+            message.error(searchErr?.message || "Hotel search failed. Please try again.");
             setIsHotelSearchLoad(false);
             setIsLoading(false);
             setResultLoading(false);
@@ -334,16 +378,25 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
         // Fallback: If static call fails, still call HotelSearch directly
         Apiclient1.post("Hotel/HotelSearch", searchReqObj)
           .then((res) => {
+            const traceIdVal = res?.traceId || "";
+            const currencyISOCode = res?.currencyISOCode || searchReqObj.currency || "INR";
+            if (hasBlockingSearchErrors(res)) {
+              message.error(getHotelSearchErrorMessage(res), 5);
+            }
             let hotels = res?.hotels || res?.data?.hotels || [];
-            setTraceId(res?.traceId);
-            setMainHotelsListResp(hotels);
-            setListOfHotels(hotels);
+            const mapped = hotels.map((h) =>
+              mapHotelSearchResultForListing(h, { traceId: traceIdVal, currencyISOCode })
+            );
+            setTraceId(traceIdVal);
+            setMainHotelsListResp(mapped);
+            setListOfHotels(mapped);
             setResultLoading(false);
             setIsHotelSearchLoad(false);
             setIsLoading(false);
           })
           .catch((searchErr) => {
             console.error("HotelSearch fallback error:", searchErr);
+            message.error(searchErr?.message || "Hotel search failed. Please try again.");
             setIsHotelSearchLoad(false);
             setIsLoading(false);
             setResultLoading(false);

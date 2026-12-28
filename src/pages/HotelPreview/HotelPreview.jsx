@@ -17,6 +17,7 @@ import HotelBookPayCard from "../HotelCheckout/HotelBookPayCard";
 import HotelFairBox, {
   getHotelGrandTotal,
 } from "../HotelCheckout/HotelFairBox";
+import { resolveBookingSupplierParameter } from "../../Helpers/hotelPriceMapper";
 import "../HotelPreview/HotelPreview.scss";
 import HotelPassengers from "./HotelPassengers/HotelPassengers";
 import moment from "moment";
@@ -113,18 +114,30 @@ const HotelPreview = () => {
     let cancellationDates = [];
     let voucherDate = [];
 
-    if (hotelCheckOutData?.hotelPriceData?.rooms?.length > 0) {
-      cancellationDates = hotelCheckOutData?.hotelPriceData?.rooms?.map(
-        (roomDates) => {
-          return roomDates.ratePlans[0]?.lastCancellationDate;
-        }
+    const priceData = hotelCheckOutData?.hotelPriceData || {};
+    const selectedRate = priceData.selectedRateOffer?.ratePlan;
+    if (selectedRate?.lastCancellationDate) {
+      cancellationDates = [selectedRate.lastCancellationDate];
+    }
+    if (selectedRate?.lastVoucherDate) {
+      voucherDate = [selectedRate.lastVoucherDate];
+    }
+    if (cancellationDates.length === 0 && priceData?.selectedRateOffers?.length > 0) {
+      cancellationDates = priceData.selectedRateOffers.map(
+        (o) => o?.ratePlan?.lastCancellationDate
       );
-
-      voucherDate = hotelCheckOutData?.hotelPriceData?.rooms?.map(
-        (roomDates) => {
-          return roomDates.ratePlans[0]?.lastVoucherDate;
-        }
+      voucherDate = priceData.selectedRateOffers.map(
+        (o) => o?.ratePlan?.lastVoucherDate
       );
+    } else if (cancellationDates.length === 0 && priceData?.rateOffers?.length > 0) {
+      const ids = priceData.matchedRatePlanIds || [];
+      const matched = ids.length
+        ? priceData.rateOffers.filter((o) =>
+            ids.includes(String(o?.ratePlan?.ratePlanId ?? ""))
+          )
+        : priceData.rateOffers;
+      cancellationDates = matched.map((o) => o?.ratePlan?.lastCancellationDate);
+      voucherDate = matched.map((o) => o?.ratePlan?.lastVoucherDate);
     }
 
     if (cancellationDates?.length > 1) {
@@ -183,14 +196,16 @@ const HotelPreview = () => {
       agentMarkupAmount = Number(allAmount.agentMarkup);
       adminCommissionAmount = Number(allAmount.adminCommission);
     }
-    const supplierParamVal =
-      hotelCheckOutData?.hotelSearchData?.supplierParameter ||
-      hotelCheckOutData?.hotelSearchData?.supplierParameter ||
-      hotelCheckOutData?.hotelPriceData?.supplierParameter ||
-      hotelCheckOutData?.hotelPriceData?.supplierParameter ||
-      hotelCheckOutData?.supplierParameter ||
-      hotelCheckOutData?.supplierParameter ||
-      "";
+    const supplierResolved = resolveBookingSupplierParameter(
+      hotelCheckOutData?.hotelPriceData || {}
+    );
+    if (!supplierResolved.ok) {
+      message.error(supplierResolved.error, 6);
+      setLoadingSpin(false);
+      setLoadSpin(false);
+      return;
+    }
+    const supplierParamVal = supplierResolved.supplierParameter;
 
     let data = {
       traceId: hotelCheckOutData?.hotelPriceData?.traceId || "",
@@ -501,8 +516,14 @@ const HotelPreview = () => {
                     />
                   </div>
                   {(() => {
-                    const roomsList = hotelCheckOutData?.hotelPriceData?.hotels?.rooms || hotelCheckOutData?.hotelPriceData?.rooms || [];
-                    const isHoldAllowed = roomsList.some(r => r.ratePlans?.some(rp => rp.isHold)) || false;
+                    const pd = hotelCheckOutData?.hotelPriceData || {};
+                    const rateOffers = pd.selectedRateOffers?.length
+                      ? pd.selectedRateOffers
+                      : pd.rateOffers || [];
+                    const isHoldAllowed =
+                      Boolean(pd.selectedRateOffer?.ratePlan?.isHold) ||
+                      rateOffers.some((o) => o?.ratePlan?.isHold) ||
+                      false;
                     return (
                       <HotelBookPayCard
                         isHoldAllowed={isHoldAllowed}

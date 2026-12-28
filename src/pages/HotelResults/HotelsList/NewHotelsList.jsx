@@ -28,6 +28,11 @@ import {
 import queryString from "query-string";
 import { useSelector } from "react-redux";
 import { selectActiveCurrency } from "../../../store/slices/currencySlice";
+import {
+  resolveHotelCityCodeForDetail,
+  serializeRoomGuestsForDetailUrl,
+  getHotelSearchSupplierParameter,
+} from "../../../Helpers/hotelSearchHelpers";
 import ImagesLightbox from "../../../components/ImagesLightbox/ImagesLightbox";
 import "./NewHotelsList.scss";
 
@@ -93,13 +98,15 @@ const NewHotelsList = ({
     const urlParams = queryString.parse(window.location.search);
     let queryObj = {
       hotelId: hotelObj.hotelCode || hotelObj.hotelId || "",
-      traceId: hotelObj.traceId || "",
+      hotelCode: hotelObj.hotelCode || hotelObj.hotelId || "",
+      traceId: hotelObj.traceId || hotelTraceId || urlParams?.traceId || "",
       supplier: hotelObj.supplier || "",
       hotelName: hotelObj.hotelName || hotelObj.name || "",
       starRating: hotelObj.starRating || hotelObj.rating || "",
       address:
         hotelObj.hotelAddress ||
         hotelObj.address ||
+        hotelObj.addresses?.[0]?.address ||
         hotelObj.addresses?.address ||
         "",
       checkInDate:
@@ -112,19 +119,18 @@ const NewHotelsList = ({
         urlParams?.checkOutDate ||
         urlParams?.checkOut ||
         "",
-      hotelCityCode:
-        searchHotelReq?.hotelCityCode ||
-        searchHotelReq?.cityId ||
-        urlParams?.hotelCityCode ||
-        urlParams?.cityId ||
-        "",
+      hotelCityCode: resolveHotelCityCodeForDetail(urlParams, searchHotelReq),
       roomGuests:
-        typeof searchHotelReq?.roomGuests === "object"
-          ? JSON.stringify(searchHotelReq.roomGuests)
-          : (searchHotelReq?.roomGuests || (typeof urlParams?.roomGuests === "object" ? JSON.stringify(urlParams.roomGuests) : urlParams?.roomGuests) || ""),
+        serializeRoomGuestsForDetailUrl(searchHotelReq?.roomGuests) ||
+        serializeRoomGuestsForDetailUrl(urlParams?.roomGuests),
       nationality:
         searchHotelReq?.nationality || urlParams?.nationality || "IN",
-      supplierParameter: hotelObj?.supplierParameter || "",
+      currency:
+        searchHotelReq?.currency ||
+        urlParams?.currency ||
+        hotelObj?.currencyISOCode ||
+        "INR",
+      supplierParameter: getHotelSearchSupplierParameter(hotelObj),
     };
     const query = queryString.stringify(queryObj);
     return "/hotels/detail?" + query;
