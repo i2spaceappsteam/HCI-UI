@@ -68,7 +68,7 @@ export function buildHotelPriceRequest(hotelParams = {}, selectedHotelInfo = {})
 
   const selectedOffers = selectedHotelInfo?.selectedRateOffers || [];
   const suppliersFromSelection = selectedOffers
-    .map((o) => o?.ratePlan?.supplierParameter ?? "")
+    .map((o) => o?.ratePlan?.supplierParameter || o?.ratePlan?.supplierParamter || "")
     .filter(Boolean);
   let supplierParameter = "";
   if (suppliersFromSelection.length === selectedOffers.length && selectedOffers.length > 0) {
@@ -76,11 +76,15 @@ export function buildHotelPriceRequest(hotelParams = {}, selectedHotelInfo = {})
     if (unique.size === 1) supplierParameter = suppliersFromSelection[0];
   }
   if (!supplierParameter) {
-    const urlSupplier = (hotelParams.supplierParameter ?? "").trim();
+    const urlSupplier = (hotelParams.supplierParameter || hotelParams.supplierParamter || "").trim();
     if (
       urlSupplier &&
-      selectedOffers.length > 0 &&
-      selectedOffers.every((o) => o?.ratePlan?.supplierParameter === urlSupplier)
+      (selectedOffers.length === 0 ||
+        selectedOffers.every(
+          (o) =>
+            (o?.ratePlan?.supplierParameter || o?.ratePlan?.supplierParamter || urlSupplier) ===
+            urlSupplier
+        ))
     ) {
       supplierParameter = urlSupplier;
     }

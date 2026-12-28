@@ -112,7 +112,7 @@ const Hotels = (props) => {
       roomGuests: JSON.stringify(hotelPaxInfo),
       nationality: values.nationality,
 
-      countryCode: "AE",
+      countryCode: "IN",
       isHotelDescriptionRequried: false,
       currency: "INR",
       traceId: "",
@@ -509,8 +509,7 @@ const Hotels = (props) => {
                                 if (pax.childAge.length < pax.noOfChilds) {
                                   isValid = false;
                                   alert(
-                                    `Please provide age for all children in Room ${
-                                      index + 1
+                                    `Please provide age for all children in Room ${index + 1
                                     }.`
                                   );
                                 } else {
@@ -518,10 +517,8 @@ const Hotels = (props) => {
                                     if (Number(age) < 0 || age === null || age === undefined || age === "") {
                                       isValid = false;
                                       alert(
-                                        `Invalid age for child ${
-                                          ageIndex + 1
-                                        } in Room ${
-                                          index + 1
+                                        `Invalid age for child ${ageIndex + 1
+                                        } in Room ${index + 1
                                         }. Please enter a valid age.`
                                       );
                                     }

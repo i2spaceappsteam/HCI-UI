@@ -59,10 +59,14 @@ export function normalizeRatePlan(ratePlan = {}) {
     price: { ...price, total: price.total != null ? num(price.total) : total },
     refundable: Boolean(refundable),
     cancellationPolicy: policyArr,
-    inclusions: Array.isArray(ratePlan.inclusions) ? ratePlan.inclusions : [],
+    inclusions: Array.isArray(ratePlan.inclusions)
+      ? [...new Set(ratePlan.inclusions.map((s) => String(s || "").trim()).filter(Boolean))]
+      : [],
     supplierParameter:
       ratePlan.supplierParameter ??
       ratePlan.SupplierParameter ??
+      ratePlan.supplierParamter ??
+      ratePlan.SupplierParamter ??
       "",
   };
 }
@@ -90,19 +94,37 @@ export function normalizeRawRateOfferFields(offer) {
   };
 }
 
+function parseRepeatedRoomName(rawName) {
+  const clean = String(rawName || "").trim();
+  if (!clean) return { name: "Standard Room", repeatCount: 1 };
+  const match = clean.match(/^(.+?)(?:[\s,+]+\1)+$/i);
+  if (match && match[1]) {
+    const unit = match[1].trim();
+    const parts = clean
+      .split(new RegExp(`(?=${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"))
+      .filter(Boolean);
+    return { name: unit, repeatCount: Math.max(1, parts.length) };
+  }
+  return { name: clean, repeatCount: 1 };
+}
+
 export function getOfferPhysicalRoomCount(offer) {
   if (!offer) return 0;
   const noOfRooms = num(offer.noOfRooms, 0);
   const roomsLen = Array.isArray(offer.rooms) ? offer.rooms.length : 0;
-  if (noOfRooms > 0) return noOfRooms;
-  return roomsLen > 0 ? roomsLen : 1;
+  return Math.max(noOfRooms, roomsLen, 1);
 }
 
 export function normalizeRateOffer(offer, index = 0) {
   const raw = normalizeRawRateOfferFields(offer);
   const rooms = (raw?.rooms ?? []).map((r, i) => normalizePhysicalRoom(r, i));
   const ratePlan = normalizeRatePlan(raw?.ratePlan ?? raw?.RatePlan ?? {});
-  const noOfRooms = getOfferPhysicalRoomCount({ ...raw, rooms });
+  const parsedFirst =
+    rooms.length === 1 ? parseRepeatedRoomName(rooms[0]?.roomName) : { repeatCount: 1 };
+  const noOfRooms = Math.max(
+    getOfferPhysicalRoomCount({ ...raw, rooms }),
+    parsedFirst.repeatCount
+  );
 
   return {
     ...raw,
@@ -237,16 +259,34 @@ export function rateOffersToDisplayList(rateOffers) {
     const offer = normalizeRateOffer(raw, index);
     const rooms = offer.rooms || [];
     const primary = rooms[0] || {};
-    const roomNames = rooms.map((r) => r.roomName).filter(Boolean);
-    const uniqueNames = [...new Set(roomNames)];
-    let displayName = primary.roomName || "Standard Room";
-    if (offer.noOfRooms > 1 || rooms.length > 1) {
-      if (uniqueNames.length > 1) {
-        displayName = uniqueNames.join(" + ");
-      } else if (uniqueNames.length === 1) {
-        displayName = `${uniqueNames[0]} × ${offer.noOfRooms}`;
+    const parsedPrimary = parseRepeatedRoomName(primary.roomName);
+
+    const effectiveRoomCount = Math.max(
+      offer.noOfRooms || 1,
+      rooms.length || 1,
+      rooms.length <= 1 ? parsedPrimary.repeatCount : 1
+    );
+
+    let displayName = parsedPrimary.name || "Standard Room";
+    if (effectiveRoomCount > 1) {
+      if (rooms.length > 1) {
+        const counts = new Map();
+        rooms.forEach((r) => {
+          const { name } = parseRepeatedRoomName(r.roomName);
+          if (name) counts.set(name, (counts.get(name) || 0) + 1);
+        });
+        if (counts.size === 1) {
+          const [[onlyName]] = [...counts.entries()];
+          displayName = `${effectiveRoomCount} x ${onlyName}`;
+        } else if (counts.size > 1) {
+          displayName = [...counts.entries()]
+            .map(([name, cnt]) => (cnt > 1 ? `${cnt} x ${name}` : name))
+            .join(" + ");
+        } else {
+          displayName = `${effectiveRoomCount} Rooms Combo`;
+        }
       } else {
-        displayName = `${offer.noOfRooms} Rooms Bundle`;
+        displayName = `${effectiveRoomCount} x ${parsedPrimary.name}`;
       }
     }
 
@@ -257,25 +297,33 @@ export function rateOffersToDisplayList(rateOffers) {
       });
     });
 
-    const maxAdult = Math.max(...rooms.map((r) => num(r.maxAdult, 0)), num(primary.maxAdult, 0));
-    const minChildren = Math.max(
-      ...rooms.map((r) => num(r.minChildren, 0)),
-      num(primary.minChildren, 0)
-    );
+    const summedAdults =
+      rooms.length > 1
+        ? rooms.reduce((sum, r) => sum + num(r.maxAdult, 0), 0)
+        : num(primary.maxAdult, 0) * effectiveRoomCount;
+
+    const summedChildren =
+      rooms.length > 1
+        ? rooms.reduce((sum, r) => sum + num(r.minChildren, 0), 0)
+        : num(primary.minChildren, 0) * effectiveRoomCount;
 
     const ratePlan = offer.ratePlan;
+    const cleanDesc = parseRepeatedRoomName(
+      primary.roomDesc || rooms.map((r) => r.roomDesc).filter(Boolean).join(" · ")
+    ).name;
+
     return {
       roomId: primary.roomId || offer.offerKey,
       roomTypeId: primary.roomTypeId || "",
       roomName: displayName,
-      roomDesc: primary.roomDesc || rooms.map((r) => r.roomDesc).filter(Boolean).join(" · "),
+      roomDesc: cleanDesc && cleanDesc !== parsedPrimary.name ? cleanDesc : "",
       roomImageList: images.length ? images : primary.roomImageList || [],
-      maxAdult: maxAdult || primary.maxAdult,
-      minChildren,
+      maxAdult: summedAdults || num(primary.maxAdult, 0),
+      minChildren: summedChildren,
       offerKey: offer.offerKey,
-      noOfRooms: offer.noOfRooms,
+      noOfRooms: effectiveRoomCount,
       ratePlans: ratePlan ? [ratePlan] : [],
-      _rateOffer: offer,
+      _rateOffer: { ...offer, noOfRooms: effectiveRoomCount },
     };
   });
 }
@@ -526,7 +574,11 @@ export function buildCheckoutSelectionFromDisplayCard(displayCard, session) {
     return { ok: false, reason: "Missing rate plan on selected offer." };
   }
 
-  const supplierForPrice = offer.ratePlan.supplierParameter || "";
+  const supplierForPrice =
+    offer.ratePlan.supplierParameter ||
+    offer.ratePlan.supplierParamter ||
+    session?.supplierParameter ||
+    "";
 
   if (!supplierForPrice) {
     return { ok: false, reason: "Missing supplier parameter for selected rate." };

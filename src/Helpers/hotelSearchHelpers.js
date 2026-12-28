@@ -90,6 +90,18 @@ export function hasBlockingSearchErrors(res) {
   return hotels.length === 0;
 }
 
+/** Extracts numeric/plain cityId from autocomplete strings like "cityName=Hyderabad,India&&cityId=22034". */
+export function extractCityId(val) {
+  if (val === null || val === undefined) return "";
+  const str = String(val).trim();
+  if (!str) return "";
+  if (str.includes("cityId=")) {
+    const match = str.match(/(?:^|&)cityId=([^&]+)/);
+    if (match && match[1]) return match[1].trim();
+  }
+  return str;
+}
+
 /** Preserves full autocomplete city string from listing URL when available. */
 export function resolveHotelCityCodeForDetail(urlParams = {}, searchHotelReq = {}) {
   if (

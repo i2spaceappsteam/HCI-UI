@@ -37,6 +37,7 @@ import {
   mapHotelSearchResultForListing,
   getHotelSearchErrorMessage,
   hasBlockingSearchErrors,
+  extractCityId,
 } from "../../Helpers/hotelSearchHelpers";
 import PageLoader from "../../common/PageLoader";
 const Filter = React.lazy(() => import('../Filters/Filter'))
@@ -209,7 +210,7 @@ const HotelResults = ({ hotelParam = false, isFromPackage = false }) => {
   const getHotelDetails = (searchReqObj, hotelCityCodeNav = "") => {
     const staticReqObj = {
       traceId: "",
-      cityId: searchReqObj.hotelCityCode,
+      cityId: extractCityId(searchReqObj.hotelCityCode || searchReqObj.cityId),
       // countryCode: searchReqObj.countryCode || "IN",
       countryCode: "",
       hotelId: "",

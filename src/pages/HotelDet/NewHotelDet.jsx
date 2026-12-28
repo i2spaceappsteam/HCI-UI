@@ -12,7 +12,7 @@ import ImagesLightbox from "../../components/ImagesLightbox/ImagesLightbox";
 import Apiclient1 from "../../Helpers/Apiclient1";
 import ApiClient from "../../Helpers/ApiClient";
 import queryString from "query-string";
-import { normalizeRoomGuestsForSearch } from "../../Helpers/hotelSearchHelpers";
+import { normalizeRoomGuestsForSearch, extractCityId } from "../../Helpers/hotelSearchHelpers";
 import {
     parseHotelRoomsResponse,
     getDisplayListMinPrice,
@@ -108,7 +108,7 @@ const HotelDet = () => {
     const fetchStaticHotelDetails = (params) => {
         const staticReqObj = {
             traceId: params.traceId || "",
-            cityId: params.hotelCityCode || "",
+            cityId: extractCityId(params.hotelCityCode) || "",
             // countryCode: params.nationality || "IN",
             countryCode: "",
             hotelId: params.hotelCode || "",
@@ -209,7 +209,7 @@ const HotelDet = () => {
             hotelCode: params.hotelCode,
             checkInDate: params.checkInDate,
             checkOutDate: params.checkOutDate,
-            hotelCityCode: params.hotelCityCode,
+            hotelCityCode: extractCityId(params.hotelCityCode),
             roomGuests: normalizedGuests,
             nationality: params.nationality || "IN",
             currency: params.currency || "INR",
@@ -363,6 +363,10 @@ const HotelDet = () => {
 
         const session = {
             roomsId: hotelDetailsRespObj?.roomsId || roomsDetails?.roomsId || "",
+            supplierParameter:
+                hotelDetailsRespObj?.supplierParameter ||
+                hotelDetailsRespObj?.supplierParamter ||
+                "",
         };
         const selection = buildCheckoutSelectionFromDisplayCard(displayCard, session);
         if (!selection.ok) {
@@ -370,8 +374,11 @@ const HotelDet = () => {
             return;
         }
         const requested = roomsDetails?.requestedRoomCount || 1;
-        const offerCount = getOfferPhysicalRoomCount(selection.offer);
-        if (offerCount !== requested) {
+        const offerCount = Math.max(
+            getOfferPhysicalRoomCount(selection.offer),
+            Number(displayCard?.noOfRooms || 0)
+        );
+        if (roomsDetails?.selectionMode === "bundled" && offerCount !== requested) {
             message.error(
                 `This rate covers ${offerCount} room(s), but your search requires ${requested} room(s). Please choose a matching offer.`,
                 6
@@ -1019,7 +1026,7 @@ const HotelDet = () => {
                                                     <h3 className="room-name">{hotelRoom?.roomName || hotelRoom?.roomDesc}</h3>
                                                     {Number(hotelRoom?.noOfRooms) > 1 && (
                                                         <Tag color="blue" style={{ marginTop: 6 }}>
-                                                            {hotelRoom.noOfRooms} rooms in this rate
+                                                            {hotelRoom.noOfRooms} Rooms Combo
                                                         </Tag>
                                                     )}
                                                     {hotelRoom?.roomDesc && hotelRoom.roomDesc !== hotelRoom.roomName && (
@@ -1028,10 +1035,10 @@ const HotelDet = () => {
                                                 </div>
                                                 <div className="room-occupancy-badges">
                                                     <span className="occ-badge">
-                                                        <UserOutlined /> Max Adults: {hotelRoom?.maxAdult || hotelRoom?.adultCount || hotelRoom?.maxOccupancy || totalAdults}
+                                                        <UserOutlined /> Max Adults: {Math.max(Number(hotelRoom?.maxAdult || hotelRoom?.adultCount || hotelRoom?.maxOccupancy || 0), totalAdults)}
                                                     </span>
                                                     <span className="occ-badge">
-                                                        Children: {Number(hotelRoom?.minChildren) || Number(hotelRoom?.childCount) || totalChilds}
+                                                        Children: {Math.max(Number(hotelRoom?.minChildren || hotelRoom?.childCount || 0), totalChilds)}
                                                     </span>
                                                 </div>
                                             </div>
@@ -1074,24 +1081,27 @@ const HotelDet = () => {
                                                                     <CoffeeOutlined /> {ratePlan.mealPlan.replace(/_/g, " ")}
                                                                 </div>
                                                             )}
-                                                            {ratePlan?.inclusions?.length > 0 && (
-                                                                <div className="inclusions-chips-list">
-                                                                    {ratePlan.inclusions.slice(0, 3).map((inc, iIdx) => (
-                                                                        <span key={iIdx} className="inc-chip">
-                                                                            <CheckCircleFilled className="chk-green" /> {inc}
-                                                                        </span>
-                                                                    ))}
-                                                                    {ratePlan.inclusions.length > 3 && (
-                                                                        <button
-                                                                            type="button"
-                                                                            className="more-inc-btn"
-                                                                            onClick={() => handleinclusiondata(ratePlan.inclusions)}
-                                                                        >
-                                                                            +{ratePlan.inclusions.length - 3} more
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            )}
+                                                            {ratePlan?.inclusions?.length > 0 && (() => {
+                                                                const uniqueInclusions = [...new Set(ratePlan.inclusions.map((s) => String(s || "").trim()).filter(Boolean))];
+                                                                return (
+                                                                    <div className="inclusions-chips-list">
+                                                                        {uniqueInclusions.slice(0, 3).map((inc, iIdx) => (
+                                                                            <span key={iIdx} className="inc-chip">
+                                                                                <CheckCircleFilled className="chk-green" /> {inc}
+                                                                            </span>
+                                                                        ))}
+                                                                        {uniqueInclusions.length > 3 && (
+                                                                            <button
+                                                                                type="button"
+                                                                                className="more-inc-btn"
+                                                                                onClick={() => handleinclusiondata(uniqueInclusions)}
+                                                                            >
+                                                                                +{uniqueInclusions.length - 3} more
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
 
                                                         {/* Cancellation Policy */}
@@ -1173,7 +1183,7 @@ const HotelDet = () => {
                                                 {roomsDetails?.requestedRoomCount || 1} room rate(s) selected
                                                 {combinatorialSelection.length > 0 &&
                                                     combinatorialSelection.length <
-                                                        (roomsDetails?.requestedRoomCount || 1) &&
+                                                    (roomsDetails?.requestedRoomCount || 1) &&
                                                     " — choose one rate per room in your search."}
                                             </span>
                                             <Button
